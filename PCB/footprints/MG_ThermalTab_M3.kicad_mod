@@ -63,27 +63,11 @@
 	)
 	(attr exclude_from_pos_files exclude_from_bom)
 	(duplicate_pad_numbers_are_jumpers no)
-	(fp_rect
-		(start -3.075 1.475)
-		(end 3.1 5.225)
-		(stroke
-			(width 0.2)
-			(type solid)
-		)
-		(fill yes)
-		(layer "F.Cu")
+	(pad "1" smd rect
+		(at 0.0125 3.35)
+		(size 6.175 3.75)
+		(layers "F.Cu" "F.Mask")
 		(uuid "bc41cece-c99a-4983-938c-e100a3b5712d")
-	)
-	(fp_rect
-		(start -3.1 1.5)
-		(end 3.125 5.225)
-		(stroke
-			(width 0.1)
-			(type solid)
-		)
-		(fill yes)
-		(layer "F.Mask")
-		(uuid "35579f32-57c8-4567-9dc2-24fe6f83c9d2")
 	)
 	(fp_circle
 		(center 0 0)

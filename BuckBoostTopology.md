@@ -1,292 +1,245 @@
-# LT8390 Buck-Boost Stage — Build Guide
+# Camera Power Adapter — Hardware Build Guide
 
-**Sheet:** `PCB/CameraPowerAdapter.kicad_sch`
-**Input:** net `VOUT` — the LTC4417 priority-mux output, 11–36 V. (Badly named: `VOUT` is this stage's *input*.)
-**Output:** jumper-selected **12 V or 24 V**, rated 6–8 A (real duty cycle ~2 A continuous, ~4 A bursts).
-**Reference designators match the current schematic.** Parts already placed keep their refs; new parts continue the project numbering (R11+, C18+, Q7+, D1+, U3, J1, TH1).
+Complete circuit, layout, and KiCad build guide for the **55 × 80 mm rectangular, 4-layer (2 oz outer copper)** Arriflex vintage film camera power adapter.
 
-> Verified against the LT8390 datasheet Rev. F — every equation, pin and table value re-checked in the 2026-09-19 audit. §7 lists all corrections (to the earlier draft **and** to the first rewrite); §8 lists the bugs still present in the schematic.
-
----
-
-## Not complete
-
-**Status 2026-09-19:** the power train, controller support, output stage, feedback/voltage-select resistors, compensation, sense filters, optional Schottkys (`D5`/`D6`) and `U3` (TL431) are placed and wired; values match this guide. ERC: 0 errors.
-
-The analog support blocks are **not yet implemented**:
-
-| Ref | Part | Block |
-|---|---|---|
-| Q7 | BC807 PNP | over-temp latch trigger |
-| Q8 | BC807 PNP | over-temp latch (SCR pair) |
-| Q9 | BC817 NPN | over-temp latch (SCR pair) |
-| Q10 | BC817 NPN | latch shutdown → `EN/UVLO` |
-| Q11 | BC817 NPN | output-fault LED driver |
-| D1 | green LED | power indicator |
-| D2 | red LED | output-fault indicator |
-| D3 | BZX84C5V1 | `VZ` rail zener |
-| D4 | red LED | over-temp indicator |
-| J1 | 2-pin shunt | 12 V / 24 V select |
-| TH1 | 10 k NTC | over-temp sensor |
-
-The passives those blocks need **are** already placed (`R18`–`R27`, `R29`–`R31`), carrying stub net labels (`LED_*`, `VZ`, `KC`, `TH`, `SCR_A`, `SCR_B`, `Q7_*`, `Q8_E`, `Q10_B`, `Q11_B`) ready for the devices above to dock. `U3`'s feed/divider parts (`R20`–`R22`, `R26`) are in too — only `D3`, `TH1` and `Q7`–`Q10` are missing to complete the latch.
+> Canonical rail and block names follow [CONTEXT.md](./CONTEXT.md): `IN1`, `IN2`, `VBUS`, `VCAM`, `VACC`.  
+> Every value is verified against the datasheets in `Datasheets/` and `Datasheets/agentDownload/` and cross-referenced to LCSC parts in [SchematicBOM.md](./SchematicBOM.md) and derivations in [ComponentSelection.md](./ComponentSelection.md).  
+> Key architectural trade-offs are recorded in [docs/adr/](./docs/adr/).
 
 ---
 
-## 1. Topology at a glance
+## 1. System Architecture & Operating Envelope
 
 ```
-VOUT(in) ─┬─ Q6 [buck HS, TG1] ── SW1 ── R5 (2mΩ) ── L1 (10µH) ── SW2 ── Q3 [boost HS, TG2] ─┬─ VOUT_REG ── R11 (12mΩ) ── OutPos ─→ load
-          │                        │                                                          │
-          │                 Q4 [buck LS, BG1]                                          Q5 [boost LS, BG2]
-          │                        │                                                          │
-         GND                      GND                                                        GND
+IN2 (Priority, 12.5–32 V) ──[F1 15A]──┬─[SMBJ33CA]──[Q1A/Q1B NVMFS5113PLT1G]─┐
+                                      │                                       ├─► VBUS (12.5–32 V)
+IN1 (Fallback, 12.5–32 V) ──[F2 15A]──┼─[SMBJ33CA]──[Q2A/Q2B NVMFS5113PLT1G]─┘     │
+                                      │                                             ├──► U1 LT8390 4-Sw Buck-Boost ──► VCAM (12 V / 24 V, 10 A lim, 150 W cont / 190 W pk)
+                          [D_OR1/D_OR2 BAV21W]                                      │       (XAL1010-682 6.8 µH, 4× CSD18540Q5B, 250 kHz)
+                                      │                                             │
+                                      ▼                                             └──► U3 TPS54360B Buck ──► VACC (14.3 V, 3 A, SMBJ15A clamp)
+                            U_LDO TPS7A1650 (5.0 V)                                         (FXL1050-220-M 22 µH, 400 kHz, SS56)
+                                      │
+                                      ├──► U_CMP-A (LM2903) Tracking Output OVP (+17.5%) ──► SCR Latch ──► LTC4417 EN (low = open input in ~1 µs) + Red Fault LED
+                                      └──► U_CMP-B (LM2903) Ratiometric OTP (~85 °C NTC) ──► SCR Latch ──► LT8390 EN/UVLO (low) + Red Over-Temp LED
 ```
 
-- Standard single-inductor **4-switch synchronous buck-boost**. Buck leg (`Q6`/`Q4`) runs when VIN > VOUT; boost leg (`Q3`/`Q5`) when VIN < VOUT; both run in the narrow overlap band around VIN ≈ VOUT — the hot, least-efficient corner (e.g. a 14.4 V battery into a 12 V output).
-- **R5** (SW1↔L1) senses inductor current at `LSP`/`LSN` → cycle-by-cycle peak limit.
-- **R11** (VOUT_REG↔OutPos) senses output current at `ISP`/`ISN` → constant-current limit and monitor.
-- **U1** = LT8390 (drawn as a two-unit symbol: unit A = control, unit B = power).
-- **Over-temperature latch:** NTC + TL431 + SCR that pulls `EN/UVLO` low and holds it until input power is cycled.
-
----
-
-## 2. U1 pin map (TSSOP-28 + pad 29)
-
-| # | Pin | Connect to | Note |
-|---|---|---|---|
-| 1 | BG1 | `Q4` gate | buck low-side drive |
-| 2 | BST1 | `C10` → `SW1` | bootstrap for `Q6` |
-| 3 | SW1 | `Q6` source, `Q4` drain, `R5`, `C10`, `LSP` | buck switch node |
-| 4 | TG1 | `Q6` gate | buck high-side drive |
-| 5 | LSP | `R5` SW1-side pad | Kelvin — separate trace from SW1 |
-| 6 | LSN | `R5` L1-side pad + `L1` | Kelvin |
-| 7 | VIN | `VOUT` rail + `C8`, `C11–C14`, and the VIN-referenced pull-ups (`R8`, `R20`, `R22`, `R23`, `R24`, `R25`) | ≥1 µF local bypass |
-| 8 | INTVCC | `C15` + 1 µF; also `SYNC/SPRD` (22) | 5 V gate-drive rail |
-| 9 | EN/UVLO | `R8`/`R9` divider node + `Q10` collector | UVLO + latch shut-off |
-| 10 | TEST | GND | **required** |
-| 11 | LOADEN | VREF | load-switch unused |
-| 12 | VREF | `C16`, `R10` (499k→SS); `CTRL` and `LOADEN` tie here directly | 2.00 V ref, 1 mA capable |
-| 13 | CTRL | ties to VREF | ≥1.35 V = full 100 mV sense threshold |
-| 14 | ISP | `VOUT_REG` | Kelvin |
-| 15 | ISN | `OutPos` | Kelvin |
-| 16 | ISMON | `C17` → GND | 10·V(ISP−ISN) + 0.25 V |
-| 17 | PGOOD | `R30` pull-up → INTVCC; node → `R31` → `Q11` base | open-drain, **low = output good** (FB within ±10%), high-Z = fault; pull up to INTVCC only, never >6 V |
-| 18 | SS | `C9` + `R10` (499k) → VREF | `R10` selects latch-off |
-| 19 | FB | `R17` bottom / `J1` | 1.00 V regulation |
-| 20 | VC | `R13` → `C25` → GND | loop compensation |
-| 21 | RT | `R12` (226k) → GND | 200 kHz |
-| 22 | SYNC/SPRD | INTVCC | spread-spectrum ON |
-| 23 | LOADTG | no-connect | unused |
-| 24 | VOUT | `VOUT_REG` + `C24` | region detect + bypass |
-| 25 | TG2 | `Q3` gate | boost high-side drive |
-| 26 | SW2 | `Q3` source, `Q5` drain, `L1`, `C18` | boost switch node |
-| 27 | BST2 | `C18` → `SW2` | bootstrap for `Q3` |
-| 28 | BG2 | `Q5` gate | boost low-side drive |
-| 29 | GND (pad) | GND plane + thermal vias | main heat path |
-
----
-
-## 3. Wiring steps
-
-**Power train**
-1. `Q6` (buck HS): drain → `VOUT`, source → `SW1`, gate → `TG1`.
-2. `Q4` (buck LS): drain → `SW1`, source → GND, gate → `BG1`.
-3. `R5` between `SW1` and `L1`: `R5` SW1-side → `SW1`; `R5` other side → `L1`. Tie `U1/LSP` to the SW1-side pad and `U1/LSN` to the L1-side pad with **separate Kelvin traces**.
-4. `Q3` (boost HS): drain → `VOUT_REG`, source → `SW2`, gate → `TG2`.
-5. `Q5` (boost LS): drain → `SW2`, source → GND, gate → `BG2`.
-6. Bootstrap: `C10` across `BST1`↔`SW1`; `C18` across `BST2`↔`SW2`. Both **100 nF X7R** (datasheet: 0.1–0.47 µF, ≥100× the top-FET gate charge). Place both hard against `U1`.
-7. Input caps: `C11–C14` (4×10 µF 50 V) + `C8` (1 µF) from `VOUT` to GND, close to `Q6`/`U1`.
-8. Output: `R11` from `VOUT_REG` to `OutPos`; `C24` (1 µF) on `VOUT_REG`; `C19–C22` (4×10 µF 50 V) + `C23` (180 µF polymer) on `OutPos` to GND.
-
-**Control**
-9. `R12` (226k) `RT`→GND; `C9` (100n) `SS`→GND; `R10` (499k) `SS`→`VREF` → **latch-off on output short** (no resistor = hiccup; 100k = keep-running).
-10. `CTRL` and `LOADEN` both tie straight to the `VREF` pin (no jumper resistor needed); `C16` (470 n) `VREF`→GND; `C15` (4.7 µF) `INTVCC`→GND **plus a second 1 µF from `INTVCC` to GND right at the pin** (datasheet noise recommendation); `C24` and `C8` as above.
-11. `R13` (15k) + `C25` (15 nF) in series from `VC` to GND (bench-tune). Datasheet rule: `C9` ≥ 5–10× `C25` — 100 nF / 15 nF = 6.7×, OK.
-12. `C17` (100 n) `ISMON`→GND. Optional: `C26` across `ISP`/`ISN`, `C27` across `LSP`/`LSN`; Schottky `D5` across `Q4` and `D6` across **`Q3`** (the boost *high-side* — see §7).
-13. `U1/LOADEN`→`VREF`; `U1/SYNC-SPRD`→`INTVCC`; `U1/TEST`→GND; `U1/LOADTG` no-connect.
-
-**Feedback / voltage select** (see §4.1)
-14. `R15` (110k) `OutPos`→`FB_A`; `R16` (120k) `FB_A`→`FB`; `R17` (10k) `FB`→GND; `U1/FB` at the `FB` node.
-15. `J1` (2-pin) shunts `R16`: **fitted = 12 V, removed = 24 V.** A missing jumper must not disconnect the divider (see §7).
-
-**UVLO / enable** (see §4.2)
-16. `R8` (365k) `VOUT`→`EN`; `R9` (56.2k) `EN`→GND.
-
-**Over-temp latch** (see §4.4)
-17. Build the NTC/TL431/SCR chain of §4.4; `Q10` collector → the `EN` node.
-
-**LEDs** (see §4.5)
-18. Green `R18` + `D1` on `OutPos`; red `R19` + `D2` + `Q11` (output fault, PGOOD-driven) and red `R29` + `D4` (over-temp, driven directly off the latch) from `VOUT` (see §4.5).
-
----
-
-## 4. Sub-circuits
-
-### 4.1 Output voltage select
-`VOUT = 1.00 V × (Rtop + Rbot)/Rbot`, `Rbot = R17 = 10.0 k`.
-- 12 V: `Rtop = R15 = 110 k`.
-- 24 V: `Rtop = R15 + R16 = 230 k` (jumper removed).
-The divider senses `OutPos` (the load side), so the drop across `R11` is included.
-
-### 4.2 Enable / UVLO
-`VIN(turn-on) = 1.233 V × (R8+R9)/R9 + 2.5 µA × R8`, `VIN(turn-off) = 1.220 V × (R8+R9)/R9`.
-With `R8 = 365k`, `R9 = 56.2k` → **≈10.2 V on / ≈9.1 V off**, deliberately below the LTC4417's 11 V so the mux arbitrates inputs first.
-
-### 4.3 Frequency, soft-start, compensation
-- `R12 = 226k` → **200 kHz** (datasheet Table 1). Lower f = cooler but larger inductor.
-- Soft-start `t = 1 V × C9 / 12.5 µA` → `C9 = 100 nF` ≈ 8 ms.
-- Compensation `R13`/`C25` are starting values only — verify with a load transient at both 12 V and 24 V.
-
-### 4.4 Over-temperature latch
-Trip when the NTC divider crosses the TL431's 2.495 V. Fed from a 5.1 V zener so the trip temperature does not move with battery voltage.
-
-```
-VOUT ──[R20 2.2k 1W]──┬── VZ
-                      │
-                    [D3 BZX84C5V1]
-                      │
-                     GND
-
-VZ ──[TH1 10k NTC]──┬── TH ─── U3 REF   (U3 = TL431 SOT-23-3; TI DBZ is
-                     │                    1=CATHODE, 2=REF, 3=ANODE — the KiCad
-                   [R21 1.33k]            `TL431DBZ` symbol matches. The TL432 is
-                     │                    pinned differently — don't substitute it.)
-                    GND
-
-VOUT ──[R22 4.7k]── KC ─── U3 CATHODE
-                           U3 ANODE     ── GND
-
-KC ──[R26 1k]── Q7 base        (Q7 = BC807 PNP; emitter via R24 4.7k to VOUT)
-Q7 collector ── SCR_B
-
-Q8 (PNP, BC807): E via R25 4.7k to VOUT, B = SCR_A, C = SCR_B
-Q9 (NPN, BC817): E = GND,               B = SCR_B, C = SCR_A
-R23 47k VOUT→SCR_A  (holds the SCR off when cold)
-
-Q10 (NPN, BC817): B via R27 1k to SCR_B, C = EN/UVLO, E = GND
-```
-
-Operation: cold → TL431 off → `KC` high → `Q7` off → SCR off → `Q10` off → EN set by `R8`/`R9`. Hot → TL431 conducts → `KC` drops → `Q7` injects base current into `SCR_B` → SCR latches → `Q10` pulls EN low → converter shuts down. The latch pair (`Q8`/`Q9`) is fed from `VOUT`, not the IC, so it holds after INTVCC dies and only resets when input power is removed. When latched, **`SCR_B` sits at only ~0.85 V** (Q9's base-emitter) — never assume rail-level swing on that node (this is what broke the old LED steering, §7).
-
-Trip ≈ **85 °C nominal, ±8 °C realistic** (zener ±5%, TL431 grade, NTC B-tolerance); use a B-grade TL431 (±0.5%) if the point matters. At 11 V input the zener runs near its knee (~0.8 mA spare) and the trip drifts a few degrees hotter — acceptable for a rough protector. While latched, `R24` and `R25` dissipate ~0.24 W / ~0.26 W **continuously** at 36 V input — same treatment as `R22`: 2010/2512 or two 4.7 k in series.
-
-### 4.5 Fault / power LEDs
-```
-Green (output OK):   OutPos ──[R18 4.7k]── D1 ── GND
-
-Red A (output fault): VOUT ──[R19 6.8k]── D2 ── Q11 collector   (Q11 = BC817 NPN, E = GND)
-                       PGOOD ──[R30 10k]── INTVCC   (the only pull-up PGOOD gets)
-                       PGOOD node ──[R31 1k]── Q11 base
-
-Red B (over-temp):    VOUT ──[R29 6.8k]── D4 ── SCR_A   (direct — no transistor needed)
-```
-
-**PGOOD polarity matters:** the LT8390 pulls PGOOD **low when the output is good** (FB within ±10%) and releases it (high-Z) on fault. So on fault, `R30` pulls the PGOOD node — and Q11's base — up to INTVCC and red A lights; in normal operation PGOOD holds the node near 0 V and the LED is dark. No inverter transistor needed.
-
-**Red B needs no drive transistor:** `SCR_A` idles at `VOUT` (pulled up by `R23`), so no current flows and the LED is dark. When the SCR latches, `Q9` pulls `SCR_A` low and the LED lights — its ~10 mA simply adds to Q9's collector load. The LED is a load, not a driver: it *cannot* pull `SCR_A` low by itself, so it can never false-trigger the latch (the reason the old `D4` steering diode existed — see §7). Fed from `VOUT`, red B stays lit after INTVCC collapses.
-
-Diagnostic readout: green = output in regulation; red A = running but out of regulation (also covers short/hiccup); red B = over-temp latch. When the latch fires, the converter stops, INTVCC dies and red A stays dark — the two reds are unambiguous.
-
-Resistor sizing (continuous 36 V): `R19`/`R29` at 6.8 kΩ drop ~34 V → **0.17 W** → 1206 minimum (68% of rating), 2010 preferred. 3.3 kΩ would be 0.35 W — only viable in a 2512. `R18` at 24 V out ≈ 0.10 W → use a **1206** (an 0805 runs at 82% continuously).
-
----
-
-## 5. Key values and formulas
-
-**Current limits**
-- Inductor peak: `50 mV / R5` → `R5 = 2 mΩ` ⇒ **25 A peak**.
-- Output CC: `I = min(VCTRL − 0.25 V, 1 V) / (10 · R11)`, `CTRL = VREF` ⇒ 100 mV full scale. `R11 = 12 mΩ` ⇒ **≈8.3 A**.
-- Monitor: `V(ISMON) = 10·V(ISP−ISN) + 0.25 V`.
-
-**Peak / RMS sizing** (datasheet equations)
-- `ΔIL(BUCK) = VOUT·(VIN(MAX)−VOUT) / (f·L·VIN(MAX))`
-- `ΔIL(BOOST) = VIN(MIN)·(VOUT−VIN(MIN)) / (f·L·VOUT)`
-- `RSENSE(BUCK) = 2·50mV / (2·IOUT + ΔIL(BUCK))`
-- `RSENSE(BOOST) = 2·50mV·VIN(MIN) / (2·IOUT·VOUT + ΔIL(BOOST)·VIN(MIN))`
-- `LBUCK > VOUT·(VIN(MAX)−VOUT) / (f·IOUT·ΔIL%·VIN(MAX))`
-- `LBOOST > VIN(MIN)²·(VOUT−VIN(MIN)) / (f·IOUT·ΔIL%·VOUT²)`  ← note the squared `VOUT`
-- Slope-compensation stability: `L > 10·VOUT·RSENSE / f` (≈2.4 µH here).
-- **RSENSE margin check** (datasheet: final value 20–30% *below* calculated): worst case (24 V out, 11 V in, 8 A) gives `RSENSE(BOOST) = 2.64 mΩ` → the chosen 2 mΩ carries **24% margin** ✓. Buck region is far less demanding (≈5 mΩ calculated).
-- **Input-cap RMS current:** `I_RMS ≈ IOUT·√(D·(1−D))` (buck region), worst at `VIN = 2·VOUT` → ≈4 A at the 8 A burst rating (~1–2 A at the real 2–4 A duty), shared across `C11–C14` — keep them 1210 X7R/X7S.
-- **INTVCC self-heating:** four gates × ~50 nC × 200 kHz ≈ 40–50 mA from the internal LDO → `P ≈ 36 V × 45 mA ≈ 1.6 W` inside the IC → roughly **+70 °C junction rise** at θJA ≈ 43 °C/W. Verify `TJ = TA + P·θJA` at max VIN and max ambient; if marginal, drop to 150 kHz or use lower-Qg FETs.
-
-**Switching frequency (`R12`)** — use Table 1, `SYNC/SPRD` = GND:
-
-| f | RT | f | RT |
-|---|---|---|---|
-| 150 kHz | 309 k | 400 kHz | 100 k |
-| **200 kHz** | **226 k** | 500 kHz | 75 k |
-| 300 kHz | 140 k | 600 kHz | 59 k |
-| | | 650 kHz | 51.1 k |
-
-**Over-temp trip** — `R_NTC(trip) = R21 × (VZ/2.495 − 1) = 1.044 × 1.33k ≈ 1.39 k` → **≈85 °C nominal** for a 10 kΩ / B = 3500 K NTC (±8 °C realistic — zener ±5% alone moves it ±3.5 °C). Increase `R21` to trip cooler.
-
----
-
-## 6. Layout must-dos
-
-1. **Kelvin-sense `R5` (LSP/LSN) and `R11` (ISP/ISN).** Tap the inside of each pad, route as a tight pair away from the switch nodes. Add the small filter caps (`C26`, `C27`) near the IC.
-2. **Keep the power loops tiny:** VIN → `Q6` → `Q4` → GND and `SW2` → `Q3`/`Q5` → output. Loop area sets EMI and switching loss.
-3. **All power-path ceramics low-ESR X7R/X7S, 50 V.** No Y5V, no 25 V parts on input/output.
-4. **`C15` (INTVCC 4.7 µF) and the bootstraps `C10`/`C18` right at the IC pins**, plus the extra 1 µF INTVCC cap immediately against the pin/power-ground pair.
-5. **Thermal:** vias from `U1`'s exposed pad and each MOSFET's pad into the bottom pour, terminating in the exposed rear pad for enclosure contact. Mount `TH1` on the MOSFET/inductor copper, not in free air.
-6. **Logic-level MOSFETs are mandatory** — the gate drive is 0→5 V only. `NCEP40T11G` is characterised at Vgs = 4.5 V. Note its 40 V BVDSS on a 36 V rail leaves only ~11% headroom for switch-node ringing on the buck leg — check ringing on the bench, snubber if needed.
-7. **Grounding (datasheet checklist):** dedicated ground-plane layer with *no signal traces*, as close as possible to the FET layer; small-signal grounds return to the exposed pad *from the bottom*, then tie to power GND near the sources of `Q4`/`Q5`; output-cap (−) terminals as close as possible to input-cap (−) terminals; flood all unused copper.
-8. **Keep `SW1`, `SW2`, `BST1`, `BST2`, `TG1`, `TG2` (high-dV/dt) traces away from all small-signal nodes.** If fitted, `D5` sits tight against `Q4`; `D6` against `Q3`, grouped with `Q5` and the output caps in one compact area.
-
----
-
-## 7. Corrections and audit log
-
-### 7.1 vs the previous draft (verified)
-
-1. **`LBOOST` equation** had the wrong denominator — it must be `VOUT²`, not `VOUT` (fixed in §5).
-2. **`R19` red-LED resistor was 3.3 kΩ 0603.** At 36 V input it dissipates **≈0.35 W** — 3.5× an 0603's rating. Final fix: **6.8 kΩ in a 1206** (0.17 W, dimmer but safe) or 3.3 kΩ in a 2512 only.
-3. **`R22` TL431 cathode resistor was 4.7 kΩ 0603.** At 36 V it dissipates **≈0.24 W**. Keep 4.7 kΩ (needed to feed `Q7`'s base current at low VIN) but use a **2512, or two 0603s in series** — a single 1206 runs at 98% of rating. Same treatment now applies to `R24`/`R25` (continuous while latched, §4.4).
-4. **`R18` green-LED resistor** reaches ~0.10 W at 24 V — use a **1206** (an 0805 runs at 82% of rating, continuously).
-5. **Output-sense filtering:** because `R11` sits between `C24` (decoupling) and `C19–C22` (bulk), the datasheet recommends an `R_F`/`C_F` filter across `ISP`/`ISN` (`C26` here).
-6. **Optional Schottkys `D5`/`D6`** for dead-time/reverse-recovery: `D5` across `Q4` (switch B) and `D6` across **`Q3` (switch D, the boost *high-side*)** — *not* `Q5`; the datasheet pairs `D_D` with the boost top FET, grouped output-side.
-7. **No-jumper runaway:** in the old 3-pin scheme, removing the jumper disconnected FB from the divider entirely → the output would run away. The rewrite uses a 2-pin shunt across `R16` so a missing jumper defaults to **12 V**.
-8. **`Q12` (PGOOD inverter) base floated when PGOOD was high-Z** — added `R32`. *Superseded by §7.2 item 1: the inverter is gone entirely.*
-9. **LED power was never checked** in the old §7.8 — only current. See items 2–4.
-
-### 7.2 final audit (2026-09-19)
-
-1. **PGOOD polarity was inverted.** The LT8390 pulls PGOOD **low when the output is GOOD** (high-Z on fault). The §4.5 inverter lit the red LED in normal operation and kept it dark on fault. Fixed: direct pull-up (`R30`) + NPN (`Q11`), no inverter — §4.5 rewritten. `Q12`, `R28`, `R32` are retired; refs freed.
-2. **The latch could never light the LED.** Old `D4` needed ~1.4 V at the anode, but a latched `SCR_B` clamps at ~0.85 V (Q9's V_BE) — the diode never conducted. Fixed: red B (`R29`/`D4`) now hangs off `SCR_A`, which goes *low* when latched; a load cannot false-trigger the latch, so no steering diode is needed. Bonus: two reds now distinguish output fault from over-temp.
-3. **TL431 vs TL432 SOT-23 pinout (corrected).** TI's **TL431** DBZ is 1=CATHODE, 2=REF, 3=ANODE — which the KiCad `TL431DBZ` symbol now placed matches. The **TL432** DBZ is pinned differently, so don't substitute it. (The first audit had TL431/TL432 swapped; corrected against TI SLVS543 Table 5-1.)
-4. **Missing bootstrap values** — `C10`/`C18` now specified (100 nF X7R; datasheet 0.1–0.47 µF).
-5. **Missing datasheet design rules, now checked/documented:** second 1 µF INTVCC cap; `C9` ≥ 5–10× `C25` (6.7×, OK); RSENSE 20–30% margin (24%, OK); input-cap RMS current (§5).
-6. **New risk documented: INTVCC self-heating** — ~1.6 W in the IC at 36 V/200 kHz gate drive (§5). Verify TJ before committing to the enclosure.
-7. **VZ rail near zener knee at 11 V input** — only ~0.8 mA spare at the trip point; trip drifts a few degrees hotter at minimum VIN (§4.4). Acceptable for a protector, but no longer claimed as exact.
-8. **NCEP40T11G is 40 V BVDSS on a 36 V rail** — ~11% ringing headroom on the buck leg; bench-check, snubber if needed (§6.6).
-
----
-
-## 8. Issues to fix in the current schematic
-
-*Verified against the sheet's netlist, 2026-09-19.*
-
-**Fixed:** `C15` rewired to INTVCC↔GND and `SYNC/SPRD` tied to INTVCC; `Q3`/`Q4`/`Q5`/`Q6` fully wired; `R5` = 2 mΩ, `C9`/`C10` = 100 n, `C11–C14` = 10 µF, `C16` = 470 n, `C17` = 100 n, `L1` = 10 µH; `U1` pins 14/15 (`ISP`/`ISN`), 20 (`VC`), 24 (`VOUT`) connected and 23 (`LOADTG`) no-connect; output stage, feedback divider, compensation, sense filters and `U3` placed (**0 ERC errors**).
-
-**Still open:**
-- The analog support blocks listed under **Not complete** above.
-- **No footprints assigned** — every part still reads "(No footprint)". Assign the packages noted in §5/§7 (e.g. 1210 for `C11–C14`, 1206+ for `R19`/`R22`/`R29`, 1206 for `R18`, 1 W for `R20`).
-- ~48 ERC **warnings** remain, all of the form `Unspecified ↔ …` from the EasyEDA symbols (`U1`, `Q3–Q6`) having every pin typed "unspecified". Cosmetic; clears if the symbol pins are retyped.
-
----
-
-## 9. Design decisions
-
-| Decision | Rationale |
+| Parameter | Specification |
 |---|---|
-| LT8390 4-switch buck-boost | 4–60 V, integrated bootstrap diodes, PGOOD, spread spectrum, well-documented reference designs. |
-| 200 kHz | Thermal compromise; 150 kHz is marginally cooler but needs a bigger inductor. |
-| 10 µH / 18 A-sat inductor | Fits the height budget. Note: at the corner (11 V in, 24 V out, 8 A) peak ≈19 A exceeds 18 A sat before the 25 A limit trips — a knowingly accepted limitation of the height target. |
-| Jumper presets, not a trim pot | No drift, can't be bumped, lower height. |
-| Spread spectrum ON | Lower EMI; no downside for this load. |
-| `LOADEN`→VREF, `LOADTG` unused | No external load switch needed. |
-| Latch pulls **EN/UVLO** | Assured full shutdown; the latch lights its own LED directly off `SCR_A` (§4.5). |
-| Two red LEDs (fault / over-temp) | Cheaper and simpler than a steered single LED, and the two fault types are distinguishable; PGOOD is high-Z on fault, so a pull-up + NPN suffices. |
-| Zener-fed NTC divider | Trip temperature roughly independent of battery voltage, alive after the latch engages (±8 °C, §4.4). |
+| **Inputs (`IN2` priority > `IN1` fallback)** | 12.5 V – 32.0 V operating; −32 V reverse-polarity protected; 15 A SMD fuse + `SMBJ33CA` per channel; single shared `INPUT_GND` |
+| **Input UVLO / OV window (`LTC4417`)** | Cut-off at **12.57 V**, reconnect at **13.56 V** (1.0 V hysteresis); input OV cut-off at **34.2 V** (reconnect 33.2 V) |
+| **Main camera output (`VCAM`)** | **12.0 V** (solder bridge `JP1` open — fail-safe) or **24.1 V** (`JP1` shorted); **10.0 A** CC limit; **150 W continuous / 190 W peak** on 24–32 V batteries (lower/burst duty on 14.4 V batteries) |
+| **Accessory output (`VACC`)** | **14.3 V, 3.0 A** step-down (`TPS54360B`, 400 kHz) fed from `VBUS`; powers all three 17 V-max accessory ports exclusively via `A1` (sharing the single output ground port `OutNeg` with `VCAM`; low-dropout tracks `VBUS` below ~15 V); `SMBJ15A` surge clamp |
+| **Output OVP** | Independent tracking divider (+17.5%: **14.1 V** in 12 V mode / **28.1 V** in 24 V mode), latching, powered from `V_AUX5` (input diode-OR), pulls `LTC4417` `EN` low (~1 µs disconnect) |
+| **Board over-temp protection** | Ratiometric `10 kΩ` NTC + `LM2903` + 2-transistor SCR latch at **~85.5 °C** nominal, pulls `LT8390` `EN/UVLO` low until power-cycled |
+| **Indicators (all `F.Cu`)** | **Green** (`VCAM` present), **Red Fault** (`LT8390` `PGOOD` fault OR Output OVP latch), **Red Over-Temp** (OTP latch) |
+| **PCB & Thermal** | **55 × 80 mm rectangle**, 4 layers, **2 oz outer / 1 oz inner**, ENIG finish, **two-sided placement (98 `F.Cu` / 71 `B.Cu`)**: all large, switching, power, and user-facing parts on `F.Cu`; 71 low-profile `0603`/`0805` non-switching passives on `B.Cu` strictly outside the `30 × 55 mm` magnet footprint (`≥ 1.5 mm` keepout; `1.92 mm` min); solid internal `GND` plane (`In1.Cu`); **174 thermal vias** (**92 VIPPO** in all 8 FET drains + `U1`/`U3`/`U201` EPs + **82 `GND` stitching vias**) → **`30.0 × 54.2 mm` exposed ENIG `B.Cu` thermal padding** (8 live FET drain islands + surrounding `GND` thermal pad with 11 `B.Mask` openings separated by `≥ 0.90 mm` solder-mask dams) → **mandatory** electrically insulating silicone gap pad (`TPAD1`, `≥ 4 kV/mm`) to enclosure magnet |
+| **Assembly constraint** | Self-assembled; **0603 minimum** passive footprint across the entire board |
+
+---
+
+## 2. Subsystem 1 — Input Protection & `LTC4417` Priority Selector
+
+### 2.1 Power Path (`IN2` → Ch1, `IN1` → Ch2)
+1. **Input terminals (top edge):** `In2Pos` (`IN2`), `In1Pos` (`IN1`), and one shared `INPUT_GND` (`GND`) via `MG_ThermalTab_M3` M3 solder-on standoffs.
+2. **Fuses (ahead of TVS and FETs):**
+   - `F1` (`0451015.MRL`, 15 A 65 V 2410): `IN2` → `IN2_FUSED`.
+   - `F2` (`0451015.MRL`, 15 A 65 V 2410): `IN1` → `IN1_FUSED`.
+3. **Input TVS & ceramics (strictly non-polarized ahead of selector!):**
+   - `D_TVS1` (`SMBJ33CA`) across `IN2_FUSED` ↔ `GND`; `D_TVS2` (`SMBJ33CA`) across `IN1_FUSED` ↔ `GND`.
+   - `C_IN2`, `C_IN1` = `100 nF 50 V X7R 0603` close to the outer FET drains. **Never** put polarized electrolytics ahead of the selector PFETs (they fail destructively on −32 V reverse polarity).
+4. **Back-to-back 60 V P-channel MOSFETs (`NVMFS5113PLT1G`, DFN5):**
+   - **Channel 1 (`IN2`, highest priority):** `Q1A` drain → `IN2_FUSED`, `Q1A` source + `Q1B` source → `VS1`, `Q1B` drain → `VBUS`; gates tied together (`G1_FET`).
+   - **Channel 2 (`IN1`, fallback):** `Q2A` drain → `IN1_FUSED`, `Q2A` source + `Q2B` source → `VS2`, `Q2B` drain → `VBUS`; gates tied together (`G2_FET`).
+
+### 2.2 Selector Slow-Start Gate Network (`LTC4417` Fig. 8)
+Identical network on both channels (`G1` → `G1_FET` and `G2` → `G2_FET`):
+- `R_SS1` / `R_SS2` = **`1.0 kΩ`** (1%, 0603) between `LTC4417` `G1`/`G2` and `G1_FET`/`G2_FET`.
+- `C_SS1` / `C_SS2` = **`10 nF 50 V X7R`** (0603) between `G1_FET`/`G2_FET` and `VBUS`.
+- `D_SS1` / `D_SS2` = **`BAT54`** (SOT-23) in parallel with `R_SS1`/`R_SS2`: **anode to `LTC4417` `G1`/`G2`, cathode to `G1_FET`/`G2_FET`**. This orientation enforces slow turn-on (limiting inrush into `VBUS`) while bypassing the 1 kΩ resistor on turn-off so OVP snaps the PFETs open in ~1 µs.
+- `C_VS1` / `C_VS2` = **`100 nF 50 V X7R`** (0603, `10 × C_SS` per datasheet p. 17) from `VS1`/`VS2` to `GND`.
+
+### 2.3 `LTC4417` 42 V Pin Surge Protection & UV/OV/HYS Dividers
+Because `SMBJ33CA` can clamp up to 53.3 V during a heavy 11 A surge while `LTC4417`'s `V1`, `V2`, and `VOUT` pins have a **42 V absolute maximum**, add low-current RC/Zener clamps at the IC pins:
+- `IN2_FUSED` → `100 Ω 0603` → `U2.V1` (pin 24), clamped to `GND` by **two `BZT52C39` in anti-series** (cathode-to-cathode, ±39.7 V bidirectional so −32 V reverse polarity does not forward-bias the Zener!).
+- `IN1_FUSED` → `100 Ω 0603` → `U2.V2` (pin 23), clamped to `GND` by **two `BZT52C39` in anti-series**.
+- `VBUS` → `100 Ω 0603` → `U2.VOUT` (pin 15), bypassed with `10 nF 50 V 0603` (`LTC4417` Fig. 10) and a single `BZT52C39` (cathode to `U2.VOUT`, anode to `GND`).
+
+**UVLO (12.57 V off / 13.56 V on) & Input OV (34.2 V off / 33.2 V on):**
+- `R_HYS` = **`140 kΩ`** (1%, 0603) from `U2.HYS` (pin 3) to `GND` → sets `I_OVUV(HYS) = 450 nA`.
+- **UV1 & UV2 (independent strings from `IN2_FUSED` / `IN1_FUSED`):** `R_UV_TOP = 2.21 MΩ` (1%, 0603), `R_UV_BOT = 191 kΩ` (1%, 0603).
+- **OV1 & OV2 (independent strings from `IN2_FUSED` / `IN1_FUSED`):** `R_OV_TOP = 2.21 MΩ` (1%, 0603), `R_OV_BOT = 66.5 kΩ` (1%, 0603).
+- **Control & unused pins:**
+  - `U2.EN` (pin 1): pulled up to `V_AUX5` via `100 kΩ 0603`; pulled to `GND` by `Q_OVP_EN` (`BC817-40`) when Output OVP latches.
+  - `U2.SHDN` (pin 2): pulled up to `V_AUX5` (5.0 V) via `100 kΩ 0603` (never leave floating, and keeps `SHDN` strictly below the 36 V recommended / 42 V abs-max ceiling).
+  - `U2.V3`, `VS3`, `UV3`, `OV3`, `G3`: tied directly to `GND`. `VALID1–3`, `CAS`: NC (or optional test points).
+
+### 2.4 Lean `VBUS` Bulk Capacitance
+Keep `VBUS` capacitance modest so stored 32 V charge cannot dangerously spike `VCAM` after an OVP disconnect (see [ADR-0001](./docs/adr/0001-tracking-latching-ovp-via-selector-en.md)):
+- `1 × 100 µF 50 V` SMD hybrid-polymer can (`EEH-ZA1H101P` or `50PEV100M10X10.5`) near the selector output for switchover hold-up.
+- `4 × 10 µF 50 V X7R 1210` tight at the `LT8390` buck leg (`Q6`/`Q4`) + `1 µF 50 V 0603` at `U1.VIN`.
+- `2 × 10 µF 50 V X7R 1210` tight at `U3` (`TPS54360B`) `VIN`.
+
+---
+
+## 3. Subsystem 2 — `LT8390` Main Buck-Boost Converter (`VCAM`)
+
+### 3.1 Power Train (`250 kHz`, `6.8 µH`, `10 A` CC Limit)
+```
+VBUS ─┬─ Q6 [Buck HS, TG1] ── SW1 ── R5 (2.0 mΩ) ── L1 (6.8 µH) ── SW2 ── Q3 [Boost HS, TG2] ─┬─ VOUT_REG ── R11 (10 mΩ) ── VCAM
+      │                        │                                                                │
+      │                  Q4 [Buck LS, BG1]                                               Q5 [Boost LS, BG2]
+      │                        │                                                                │
+     GND                      GND                                                              GND
+```
+- **MOSFETs (`Q3–Q6`):** 4× TI **`CSD18540Q5B`** (60 V, SON 5×6 mm, 2.6 mΩ typ @ 4.5 V, ~20 nC Qg).
+- **Main Inductor (`L1`):** Coilcraft **`XAL1010-682MED`** (`6.8 µH`, 8.1 mΩ typ DCR, 21.8 A Isat, 14 A/18.5 A Irms, 11.3 × 10 × 10 mm). Place in a **top corner off the enclosure magnet**.
+- **Inductor current sense (`R5`):** **`2.0 mΩ` 3 W 2512** (`HoLLR2512-3W-2mR-1%`) between `SW1` and `L1` → **25 A** cycle-by-cycle peak limit. Route `LSP`/`LSN` as a tight Kelvin pair with `C27 = 100 nF 0603` right at `U1`.
+- **Output current sense (`R11`):** **`10.0 mΩ` 3 W 2512** (`HoLLR2512-3W-10mR-1%`) between `VOUT_REG` and `VCAM` → **10.0 A** constant-current limit (`CTRL` tied to `VREF`). Route `ISP`/`ISN` as a tight Kelvin pair with `C26 = 100 nF 0603` right at `U1`.
+- **Output capacitors (`VCAM`):**
+  - **8 × `10 µF 50 V X7R 1210`** (`CL32B106KBJNNNE`) right at `Q3`/`Q5` and `VCAM` to absorb ~75–85% of the 250 kHz switching ripple.
+  - **2 × `100 µF 35 V` SMD hybrid-polymer cans** (`GAM35V100M8X10`, Φ8 × 10 mm) in parallel for bulk energy storage and low-frequency damping, comfortably inside their ripple-current rating.
+  - `C24 = 1 µF 50 V 0603` locally at `U1.VOUT` (`VOUT_REG`).
+- **Optional DNP footprints:** `D5` (across `Q4`: K→`SW1`, A→`GND`) and `D6` (across `Q3`: K→`VOUT_REG`, A→`SW2`), SMC 60 V Schottky (`SS56` / `B560C`) — leave unpopulated unless bench testing shows efficiency/ringing benefit.
+
+### 3.2 `LT8390` Control & Support Pins (`U1`, TSSOP-28 EP)
+| Pin(s) | Net / Connection | Value & Purpose |
+|---|---|---|
+| `1, 4, 25, 28` | `BG1`, `TG1`, `TG2`, `BG2` | Direct short traces to `Q4`, `Q6`, `Q3`, `Q5` gates |
+| `2↔3`, `27↔26` | `BST1↔SW1`, `BST2↔SW2` | `C10`, `C18` = **`100 nF 50 V X7R 0603`** right at `U1` |
+| `7` (`VIN`) | `VBUS` | `C8 = 1 µF 50 V 0603` local bypass |
+| `8` (`INTVCC`) | `INTVCC` (5 V) | `C15 = 4.7 µF 25 V 0805` + `C28 = 1 µF 25 V 0603` right at pin |
+| `9` (`EN/UVLO`) | `EN_8390` | `R8 = 365 kΩ`, `R9 = 56.2 kΩ` (~10.2 V on / ~9.1 V off) + `Q_OTP_OFF` collector |
+| `10` (`TEST`) | `GND` | Mandatory direct ground |
+| `11, 12, 13` | `LOADEN`, `VREF`, `CTRL` | Tie all three together; `C16 = 470 nF 25 V 0603` to `GND`; `R10 = 499 kΩ 0603` to `SS` (latch-off on short) |
+| `16` (`ISMON`) | `ISMON` | `C17 = 100 nF 25 V 0603` to `GND` |
+| `17` (`PGOOD`) | `PGOOD` | `R30 = 10 kΩ 0603` pull-up to `INTVCC` only (≤6 V max); `R31 = 4.7 kΩ 0603` to `Q_PGOOD` base (`PGOOD` low = OK, high-Z = fault) |
+| `18` (`SS`) | `SS` | `C9 = 100 nF 25 V 0603` (~8 ms soft-start) + `R10` (499 kΩ) to `VREF` |
+| `19` (`FB`) | `FB` | Feedback divider (§3.3) |
+| `20` (`VC`) | `VC` | `R13 = 15 kΩ` + `C25 = 15 nF 0603` series to `GND` + optional DNP `C_VC_HF` (`0603`) in parallel (bench-tune) |
+| `21` (`RT`) | `RT` | **`R12 = 174 kΩ` (1%, 0603)** → **250 kHz** |
+| `22` (`SYNC/SPRD`) | `INTVCC` | Enables ±15% spread spectrum |
+| `23` (`LOADTG`) | NC | Unused |
+| `24` (`VOUT`) | `VOUT_REG` | Region detect + `C24 = 1 µF 50 V 0603` |
+| `29` (EP) | `GND` | Solid thermal vias to `GND` plane and `B.Cu` thermal copper |
+
+### 3.3 Fail-Safe Voltage-Select Link (`JP1`: OPEN = 12 V, SHORTED = 24 V)
+A single **2-pad solder bridge `JP1`** (silkscreen: `OPEN = 12V | SHORT = 24V`) controls **both** the `LT8390` feedback divider and the independent Output OVP divider:
+```
+V_AUX5 (5.0 V) ──[R_SEL_PU 100k]──┬── SEL_24V_N ──[JP1 solder bridge]── GND
+                                  │
+                     Q_SEL_INV (BSS84 PFET): S = V_AUX5, G = SEL_24V_N, D = SEL_24V_EN
+                                                                              │
+                                                                   [R_SEL_PD 100k]── GND
+                                                                              │
+                                                    ┌─────────────────────────┴─────────────────────────┐
+                                                    ▼                                                   ▼
+                                       Q_FB_24V (2N7002 NFET)                             Q_OVP_24V (2N7002 NFET)
+                                  switches R_FB_BOT2 (9.09k) to GND                   switches R_OVP_BOT2 (17.8k) to GND
+```
+- **Feedback divider (`VCAM` → `FB` → `GND`):** `R_FB_TOP = 110 kΩ`, `R_FB_BOT1 = 10.0 kΩ`, `R_FB_BOT2 = 9.09 kΩ` (all 1%, 0603).
+  - `JP1` **OPEN** (or broken link): `Q_SEL_INV` OFF → `Q_FB_24V` OFF → `V_CAM = 1.00 × (110 + 10) / 10 =` **12.00 V**.
+  - `JP1` **SHORTED**: `Q_SEL_INV` ON → `Q_FB_24V` ON → `R_bot = 10k || 9.09k = 4.762 kΩ` → `V_CAM =` **24.10 V**.
+- Because `V_AUX5` comes up from the `IN1`/`IN2` diode-OR ~256 ms before `LTC4417` closes the selector PFETs, `SEL_24V_EN` is 100% settled before `LT8390` ever starts.
+
+---
+
+## 4. Subsystem 3 — `TPS54360B` Accessory Buck (`VACC` = 14.3 V, 3 A)
+
+Feeds all three 17 V-max camera accessory ports exclusively (see [ADR-0002](./docs/adr/0002-vacc-exclusive-accessory-wiring.md)):
+- **IC (`U3`):** TI **`TPS54360BDDAR`** (HSOIC-8 PowerPAD), `VIN` = `VBUS`.
+- **Input bypass:** `2 × 10 µF 50 V X7R 1210` (`CL32B106KBJNNNE`) tight between `U3.VIN` and `D_ACC` anode/`GND`.
+- **Switching frequency (`400 kHz`):** `R_RT_ACC = 243 kΩ` (1%, 0603) from `RT/CLK` (pin 4) to `GND`.
+- **Enable (`EN`, pin 3):** Leave floating (internal pull-up enables automatically once `VBUS` rises above 4.3 V; `LTC4417` handles the 12.5 V UVLO).
+- **Bootstrap (`BOOT`, pin 1 ↔ `SW`, pin 8):** `C_BOOT_ACC = 100 nF 50 V X7R 0603`.
+- **Inductor (`L2`):** **`22 µH`** shielded molded power inductor (`FXL1050-220-M`, 5.5 A Irms, 5.3 A Isat, 50 mΩ DCR, 10 × 10 × 5 mm). Place in the **second top corner off the enclosure magnet**.
+- **Catch diode (`D_ACC`):** **`SS56` / `B560C`** (60 V, 5 A Schottky, SMC), cathode to `SW`, anode to `GND` right next to `U3`.
+- **Feedback divider (`V_REF = 0.800 V`):** `R_ACC_TOP = 169 kΩ` (1%, 0603) from `VACC` to `FB` (pin 5); `R_ACC_BOT = 10.0 kΩ` (1%, 0603) from `FB` to `GND` → **`14.32 V`**.
+- **Output capacitors (`VACC`):** `3 × 10 µF 50 V X7R 1210` + `1 × 100 µF 35 V` SMD hybrid-polymer (`GAM35V100M8X10`).
+- **Compensation (`COMP`, pin 6 to `GND`):** `R_ACC_COMP = 39.2 kΩ` + `C_ACC_COMP = 15 nF` in series, with `C_ACC_HF = 22 pF` (C0G) in parallel (all 0603; tuned for 120 µF effective `C_OUT`). *(If omitting the 100 µF polymer and running 4× 10 µF ceramics only, change to `12.1 kΩ` / `12 nF` / `68 pF`.)*
+- **Output surge clamp (`D_TVS_ACC`):** **`SMBJ15A`** (15 V unidirectional, 600 W SMB, `V_BR = 16.7–18.5 V`) across `VACC` ↔ `GND` right at the `A1` (`VACC`) output terminal (which returns via the single shared output ground port `OutNeg`).
+- **Dropout behavior:** Above ~15 V on `VBUS`, `VACC` regulates to 14.3 V; below ~15 V (discharging 14.4 V battery), `TPS54360B`'s integrated BOOT-recharge FET tracks `~VBUS − 0.3 to 0.6 V` cleanly.
+
+---
+
+## 5. Subsystem 4 — `V_AUX5`, Output OVP Latch, Over-Temp Latch & Indicators
+
+### 5.1 Input-OR Auxiliary Rail (`V_AUX5 = 5.0 V`)
+- `D_OR1` (`BAV21W`, 250 V SOD-123): `IN2_FUSED` → `V_OR`; `D_OR2` (`BAV21W`): `IN1_FUSED` → `V_OR`.
+- `U_LDO` (`TPS7A1650DGNR`, 60 V in, 5.0 V out, 5 µA Iq, HVSSOP-8 EP; alt `LM2936MX-5.0/NOPB`): `IN` (pin 8) & `EN` (pin 5) = `V_OR`, `GND` (pin 4 + EP) = `GND`, `FB/DNC` (pin 2) = **strictly NC** (do not tie to GND or OUT), `PG`/`DELAY`/`NC` (pins 3, 7, 6) = open; bypassed with `1 µF 50 V X7R 0805` in and `4.7 µF 25 V X7R 0805` out → **`V_AUX5` (5.0 V)**.
+- `U_REF` (`TL431AIDBZR`, SOT-23-3: Pin 1=Cathode, Pin 2=Ref, Pin 3=Anode — **do not substitute TL432!**): tie Pins 1 & 2 together as `V_REF25` (`2.495 V ±1%`), fed from `V_AUX5` via `R_REF = 1.5 kΩ 0603` (~1.67 mA).
+
+### 5.2 Independent Tracking Output OVP Latch (`U_CMP-A`, `LM2903DR`)
+- `U_CMP` (`LM2903DR` / `LM2903BIDR`, SOIC-8, −40 to +125 °C): `VCC = V_AUX5`, `GND = GND`, `100 nF 0603` bypass.
+- **Channel A sensing (`+17.5%` trip):**
+  - `IN+` (pin 3) = `V_REF25` (2.495 V, inside `LM2903` `0..3.0 V` common-mode range on 5 V).
+  - `IN−` (pin 2) = `OVP_SENSE`: `R_OVP_TOP = 100 kΩ` (`VCAM` → `OVP_SENSE`), `R_OVP_BOT1 = 21.5 kΩ` (`OVP_SENSE` → `GND`), `R_OVP_BOT2 = 17.8 kΩ` (`OVP_SENSE` → `Q_OVP_24V` drain), plus `C_OVP_FILT = 100 pF C0G 0603` (`OVP_SENSE` → `GND`).
+  - Trip points: **`14.10 V`** (12 V mode, `JP1` open) / **`28.12 V`** (24 V mode, `JP1` shorted).
+- **2-Transistor SCR Latch (powered from `V_AUX5` so it holds after `VBUS` collapses!):**
+  - `Q_OVP_P` (`BC807-40`, PNP): `E = V_AUX5`, `B = OVP_SCR_A` (pulled up to `V_AUX5` via `47 kΩ`, pulled low by `LM2903 OUT_A` pin 1 via `1.0 kΩ`), `C = OVP_SCR_C`.
+  - `Q_OVP_N` (`BC817-40`, NPN): `E = GND`, `B` driven from `OVP_SCR_C` via `4.7 kΩ` (with `10 kΩ` B→E bleed), `C` tied to `OVP_SCR_A` via `1.0 kΩ`.
+  - **Input disconnect:** `Q_OVP_EN` (`BC817-40`, NPN): `E = GND`, `B` driven from `OVP_SCR_C` via `4.7 kΩ`, `C` → `U2.EN` (pulls `LTC4417` `EN` < 0.1 V in < 1 µs!).
+  - **Fault LED drive:** `Q_OVP_LED` (`BC817-40`, NPN): `E = GND`, `B` driven from `OVP_SCR_C` via `4.7 kΩ`, `C` wire-OR'd with `Q_PGOOD` collector to drive `D_RED_FLT`.
+
+### 5.3 Ratiometric Board Over-Temp Latch (`U_CMP-B`, `LM2903DR`)
+- **Channel B sensing (`~85.5 °C` nominal, ±2 °C, zero LDO/battery drift):**
+  - `IN−` (pin 6) = `V_AUX5 / 2` (`2.50 V`) via two `10.0 kΩ` (1%, 0603) resistors **plus `C_OTP_REF = 100 nF 50 V X7R 0603` to `GND`** (`τ = 500 µs`).
+  - `IN+` (pin 5) = `TH_NODE`: `R_OTP_TOP = 1.43 kΩ` (1%, 0603) from `V_AUX5` to `TH_NODE`; **`TH1` = Murata `NCP18XH103F03RB`** (`10 kΩ` 0603 NTC, `B25/85 = 3434 K`, mounted tight against the `CSD18540Q5B` / `L1` copper!) from `TH_NODE` to `GND`; **`C_TH = 10 nF 50 V X7R 0603`** (`τ = 12.5 µs` — 40× faster than `C_OTP_REF` so `IN+` always leads `IN−` on cold boot and never false-latches!).
+  - *(To retune on bench, swap `R_OTP_TOP`: `1.43 kΩ → 85.5 °C`, `1.21 kΩ → 92 °C`, `1.00 kΩ → 98.5 °C`.)*
+- **2-Transistor SCR Latch (identical to OVP latch, powered from `V_AUX5`):**
+  - `Q_OTP_P` (`BC807-40`) + `Q_OTP_N` (`BC817-40`, with `C_OTP_BLD = 10 nF 0603` across B–E in parallel with `R_OTP_BLD = 10 kΩ` for power-up noise immunity) triggered when `LM2903 OUT_B` (pin 7) pulls LOW at ≥ 85.5 °C.
+  - **Converter shutdown:** `Q_OTP_OFF` (`BC817-40`, NPN): `E = GND`, `B` from `OTP_SCR_C` via `4.7 kΩ`, `C` → `U1.EN/UVLO` (forces `EN/UVLO` < 0.1 V, halting `LT8390` until input power is cycled).
+  - **Over-temp LED drive:** `Q_OTP_LED` (`BC817-40`, NPN): `E = GND`, `B` from `OTP_SCR_C` via `4.7 kΩ`, `C` → `D_RED_OTP` cathode.
+
+### 5.4 Status Indicators (All 3 LEDs on `F.Cu`)
+| LED | Color | Supply & Series R | Behavior |
+|---|---|---|---|
+| `D_GRN_OUT` | Green (`0805`/`0603`) | `VCAM` → `4.7 kΩ` (`1206`, 0.10 W @ 24 V) → LED → `GND` | ON whenever regulated `VCAM` output is present (~2.1 mA @ 12 V, ~4.6 mA @ 24 V) |
+| `D_RED_FLT` | Red (`0805`/`0603`) | `V_AUX5` → `680 Ω` (`0603`, 13 mW) → LED → `Q_PGOOD` / `Q_OVP_LED` collector | ON on `LT8390` `PGOOD` fault (out of regulation / short latch-off) **OR** Output OVP latch (stays lit after `VBUS` opens!) |
+| `D_RED_OTP` | Red (`0805`/`0603`) | `V_AUX5` → `680 Ω` (`0603`, 13 mW) → LED → `Q_OTP_LED` collector | ON continuously when board over-temp latch trips until input power is cycled |
+
+---
+
+## 6. PCB Stackup, Placement & Thermal Layout Rules
+
+1. **Outline & Stackup (Item 15):**
+   - Full rectangle: **55.0 × 80.0 mm** (`4,400 mm²` — expanded from the earlier `55 × 55 mm + 25 × 25 mm` L-shape by `+750 mm²` in the bottom-left quadrant after removing Left Boss #2 from the enclosure, while remaining clear of the right-side 3-accessory-port overhang zone).
+   - **4 layers**, `1.6 mm` total thickness, ENIG finish, **2 oz outer copper (`F.Cu`, `B.Cu`) / 1 oz inner copper**, **solid uninterrupted `GND` plane on `In1.Cu`** (`0.55 mm` edge inset), power routing (`VBUS`, `VCAM`, `VACC`) on `In2.Cu`.
+   - **Two-sided placement (169 total: 98 `F.Cu` / 71 `B.Cu`):** All large, switching, power, and user-facing components remain on `F.Cu` (uncluttered for easy routing and assembly): all 6 ICs (`U1`, `U2`, `U3`, `U201–U203`), all 8 power FETs (`Q101–Q104`, `Q201–Q204`), both inductors (`L201`, `L301`), all 4 bulk polymer cans, all 17 `1210` power ceramics, both fuses, all 6 power diodes/TVSs, 9 small-signal/clamp/OR diodes, both `2512` shunts, all 12 SOT-23 transistors, `TH201`, `JP201`, all 3 status LEDs + adjacent LED resistors, 5 critical `U1` switching/bootstrap/Kelvin/HF bypass caps, 7 `U3` local passives, all 6 M3 power ports, and all 4 M3 mounting holes. The remaining **71 low-profile `0603`/`0805` non-switching passives** (23 `U2` support, 16 `U1` control/comp/FB/timing/EN/SS, and 32 Analog/LDO/`TL431`/VSEL/OVP/OTP/PGOOD passives) are placed on `B.Cu` **strictly outside the `30 × 55 mm` magnet footprint** (`≥ 1.50 mm` keepout rule; `1.92 mm` actual minimum courtyard clearance) and clear of `Left Boss #1`, M3 pads/holes, and `U201`'s solder-masked `B.Cu` thermal island, keeping the entire magnet contact zone completely flat for `TPAD1`.
+2. **Placement (Item 16 & Enclosure Keepouts):**
+   - **Top edge (input side + top-right `VACC` port — 1 input ground port):** `In1Pos` (`J101`, `IN1`), single shared `INPUT_GND` (`J103`, `GND`), `In2Pos` (`J102`, `IN2`), and `A1` (`J106`, `VACC` positioned in the top-right row off the magnet, adjacent to the right-side accessory ports), flanked by `H301`/`H302`, with fuses `F1`/`F2`, `SMBJ33CA` TVSs, and `LTC4417` (`U2`) directly below (`U2`'s 23 non-switching support passives sit on `B.Cu` outside the magnet keepout).
+   - **Top corners (strictly off the `30 × 55 mm` magnet footprint!):** `L1`/`L201` (`XAL1010-682MED`, `6.8 µH`) in the top-left corner and `L2`/`L301` (`FXL1050-220-M`, `22 µH`) in the top-right corner.
+   - **Middle-right thermal core (100% over the `30 × 55 mm` magnet footprint):** All 8 power MOSFETs (`Q101–Q104` selector PFETs + `Q201–Q204` buck-boost NFETs) plus `U1` (`LT8390`) EP and `U3` (`TPS54360B`) EP sit 100% inside the magnet rectangle (`X = [122.9, 152.9]`, `Y = [65.3, 120.35]`) for maximum bottom-side conduction into the camera body.
+   - **Bottom-right & lower-right edge (output side — 1 shared output ground port):** `VCAM` output terminal `OutPos` (`J104`, `VCAM`) and single shared output ground `OutNeg` (`J105`, `GND` — serving both `VCAM` and `VACC` return; extra `A2`/`J107` ground port removed) along the bottom row, with `JP1`/`JP201` (`OPEN = 12V / SHORT = 24V`) and the three `F.Cu` indicator LEDs + series resistors neatly accessible on `F.Cu`.
+   - **Bottom-left quadrant (`+750 mm²` expanded area):** Houses the `V_AUX5` LDO (`U201`), `TL431` reference (`U203`), `LM2903` dual comparator (`U202`), OVP/OTP/VSEL SOT-23 transistors, and bottom-left mounting hole `H303` cleanly on `F.Cu`, with their 32 low-profile `0603`/`0805` non-switching support passives tucked onto `B.Cu` outside the magnet keepout.
+   - **Keepouts:** No mounting holes, inductors, or `B.Cu` components inside the `30 × 55 mm` magnet zone (`≥ 1.50 mm` clearance for all `B.Cu` passives; `1.92 mm` min); keep `Left Boss #1` clear on the left-mid edge; keep all copper and silkscreen `≥ 0.70 mm` inside `Edge.Cuts`.
+3. **Thermal Vias, Exposed ENIG Bottom Padding & Mandatory Insulating Gap Pad (Item 14 & [ADR-0003](./docs/adr/0003-bottom-thermal-gap-pad-over-magnet.md)):**
+   - Drop all top stick-on heatsinks (`HS1`, `HS2`).
+   - Place **174 thermal vias (`0.3 mm` drill / `0.6 mm` pad)** total:
+     - **92 epoxy-filled & capped vias-in-pad (VIPPO):** 72 across the 8 power-FET drain pads (`3 × 3` @ `1.0 mm` pitch per FET) + 8 in `U1` EP (`2 × 4`) + 8 in `U3` EP (`2 × 4`) + 4 in `U201` EP (`2 × 2`, feeding its separate solder-masked `B_THERM_U201_GND` island outside the magnet).
+     - **82 `GND` thermal stitching vias** (`2.2 mm` grid) across the open `B.Cu` magnet `GND` thermal pad (`B_THERM_MAGNET_GND`).
+   - **Exposed ENIG `B.Cu` thermal padding (`30.0 × 54.2 mm`, matching the `30 × 55 mm` magnet footprint):** Eight live FET drain islands (`0.50 mm` clearance) plus the surrounding `B_THERM_MAGNET_GND` copper pad (bonding `U1` EP, `U3` EP, `J105` `GND`, and the 82 stitching vias while clearing all 8 live FET islands and `J104` `VCAM`) have **11 filled `B.Mask` openings** (8 live FET drain windows + 3 `GND` windows, inset `0.20 mm` inside copper) exposing flat ENIG gold copper directly to `TPAD1` for lower thermal resistance. Every live net (`IN1`/`IN1_FUSED`, `IN2`/`IN2_FUSED`, `VBUS`, `SW1`, `SW2`, `VOUT_REG`, `VCAM`) is isolated from exposed `GND` and adjacent nets by **`≥ 0.90 mm` solder-mask dams**. Keep the `SW1` and `SW2` bottom drain islands compact (matched to the FET drain footprint) to minimize capacitive switching-noise coupling into the magnet.
+   - **CRITICAL ELECTRICAL SAFETY — Mandatory Insulating Gap Pad (`TPAD1`):** Because ENIG gold copper on `B.Cu` is **intentionally exposed** at live potentials (`IN1`/`IN1_FUSED`, `IN2`/`IN2_FUSED`, `VBUS`, `SW1`, `SW2`, `VOUT_REG`) alongside the exposed `GND` thermal pad, the **electrically insulating silicone thermal gap pad (`TPAD1`, `1.5–2.0 mm` thick, `3–6 W/m·K`, `≥ 4 kV/mm` dielectric strength)** is **strictly mandatory** whenever the board is mounted or powered over the conductive enclosure magnet (marked on `B.SilkS` with a dashed perimeter and `"TPAD1 30x55mm >=4kV/mm GAP PAD"`). Never operate the PCB against the magnet without `TPAD1`, and never substitute electrically conductive graphite or metallic thermal pads.
+4. **High-Current & Kelvin Routing:**
+   - Minimize hot-loop areas: `VBUS` caps → `Q6`/`Q4` → `GND`; `SW2` → `Q3`/`Q5` → `VCAM` ceramics; `VBUS` caps → `U3`/`D_ACC` → `GND`.
+   - Kelvin-route `R5` (`LSP`/`LSN`) and `R11` (`ISP`/`ISN`) from the inside of the 2512 pads as differential pairs away from `SW1`/`SW2`.
+   - Mount `TH1` (`0603` NTC) right beside the `CSD18540Q5B` / `L1` copper, not in an isolated cool corner.
+
+---
+
+## 7. Current KiCad Project Cleanup Checklist (`PCB/` — Read-Only Audit Log)
+
+Before laying out the new revision in KiCad, fix these defects found in the current October 2026 project files:
+
+- [ ] **Fix floating `OutNeg` net** (`priority-mux.kicad_sch`): `OutNeg1` pin 1 currently connects to an isolated net `OutNeg` — tie directly to `GND`.
+- [ ] **Delete `HS1` and `HS2`** (`CameraPowerAdapter.kicad_sch` / `.kicad_pcb`): Both 20 × 20 × 10 mm heatsink pads were electrically tied directly to switching nodes `SW2` and `SW1`!
+- [ ] **Delete polarized `C6`, `C7` (`2200 µF` electrolytics)** (`priority-mux.kicad_sch`): Placed ahead of the reverse-polarity PFETs — they will blow up if a battery is connected backwards, and oversized bulk capacitance also defeats fast OVP energy limiting.
+- [ ] **Replace `Q1`/`Q2` (`IRF7324`, 20 V dual SOIC-8)** with **4× `NVMFS5113PLT1G`** (60 V DFN5) and add the Item 8 slow-start gate network (`1 kΩ`, `10 nF`, `BAT54`, `100 nF` `CVS`).
+- [ ] **Replace `Q3–Q6` (`NCEP40T11G`, 40 V)** with **4× `CSD18540Q5B`** (60 V SON 5×6).
+- [ ] **Replace `L1` (`10 µH` on 4-pin common-mode choke `Choke_EPCOS_B82722A`)** with **`XAL1010-682MED` (`6.8 µH`)** footprint.
+- [ ] **Replace Sheet 3 (`LM2596SX-5.0` + `1N914` SOD-523 + `~VALID1` enable)** with **`TPS54360BDDAR` (`14.3 V, 3 A`)** + `FXL1050-220-M` (`22 µH`) + `SS56` + `SMBJ15A`.
+- [ ] **Fix undersized footprints:** `F1`/`F2` (`0805` → `2410` 15 A), `R5`/`R11` (`0603` → `2512` 3 W), `C11–C14` & `C19–C22` (`0603` → `1210` 50 V X7R, and expand output ceramics from 4× to **8×**), `C1`/`C23` (`0603` → SMD hybrid-polymer cans), `R2` (`0201` → ≥ `0603`).
+- [ ] **Update `LT8390` values:** `R12` (`226 kΩ` → `174 kΩ` for 250 kHz), `R11` (`12 mΩ` → `10 mΩ` for 10 A CC limit), `R15–R17` → fail-safe `JP1` bridge (§3.3).
+- [ ] **Update `LTC4417` pins & dividers:** Connect `EN` (to OVP latch + `100 kΩ` pull-up) and `SHDN` (to `100 kΩ` pull-up); add `R_HYS = 140 kΩ`, new UV (`2.21 MΩ / 191 kΩ`) & OV (`2.21 MΩ / 66.5 kΩ`) dividers, and `100 Ω` + `BZT52C39` pin clamps.
+- [ ] **Add missing subsystems:** `SMBJ33CA` input TVSs, `V_AUX5` (`BAV21W` OR + `TPS7A1650`), `LM2903` + `TL431` + OVP/OTP 2-transistor SCR latches, `TH1` NTC, and 3 `F.Cu` LEDs (remove dangling `Q11_B`).
+- [x] **Rebuild PCB outline, stackup, two-sided placement & exposed ENIG magnet thermal pad (Pass 4):** `Edge.Cuts` updated to **55.0 × 80.0 mm rectangle**, 4 layers (**2 oz outer / 1 oz inner**, ENIG), de-crowded two-sided placement (**169 footprints total: 98 `F.Cu` / 71 `B.Cu`**, with all switching/power/IC/user-facing parts on `F.Cu` and 71 low-profile `0603`/`0805` non-switching passives on `B.Cu` at `≥ 1.92 mm` outside the `30 × 55 mm` magnet footprint), **174 thermal vias** (**92 VIPPO** + **82 `GND` stitching vias**), **`30.0 × 54.2 mm` exposed ENIG `B.Cu` thermal padding** (11 copper zones total; 11 `B.Mask` openings over 8 live FET drain islands + surrounding `GND` thermal pad separated by `≥ 0.90 mm` solder-mask dams, with `B.SilkS` `TPAD1` outline/warning), all 8 FETs + `U1` EP + `U3` EP 100% over the magnet, and **6 M3 power ports** (1 input GND `J103`, 1 shared output GND `J105`, top-row `J106` off magnet; `J107`/`A2` absent) with **0 DRC violations / 0 errors / 0 warnings** (`0` copper tracks — unrouted handoff ready for manual copper routing).

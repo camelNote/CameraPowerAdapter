@@ -1,0 +1,409 @@
+%=============================================================================
+%  Camera Power Adapter — Concise PCB Layout, EMI & Thermal Design Report
+%  14 pt body font (extarticle) · Pass 4 (55 x 80 mm, 4-Layer 2 oz / 1 oz)
+%=============================================================================
+\documentclass[14pt,letterpaper]{extarticle}
+
+%--------------------------------- Packages ----------------------------------
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[margin=18mm,top=20mm,bottom=20mm,headheight=18pt]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{siunitx}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage[dvipsnames,table]{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,calc,shapes.geometric,fit}
+\usepackage{tcolorbox}
+\usepackage{fancyhdr}
+\usepackage{enumitem}
+\usepackage{titlesec}
+\usepackage[hidelinks]{hyperref}
+
+\sisetup{per-mode=symbol, detect-all}
+\setlength{\emergencystretch}{3em}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{6pt}
+
+%--------------------------------- Colors ------------------------------------
+\definecolor{dvdtRed}{HTML}{DC2626}
+\definecolor{didtBlue}{HTML}{2563EB}
+\definecolor{bothMag}{HTML}{C026D3}
+\definecolor{quietGray}{HTML}{52525B}
+\definecolor{slateDark}{HTML}{0F172A}
+\definecolor{slateMid}{HTML}{334155}
+\definecolor{boxBg}{HTML}{F8FAFC}
+\definecolor{warnBg}{HTML}{FEF2F2}
+\definecolor{warnBorder}{HTML}{DC2626}
+\definecolor{magGold}{HTML}{CA8A04}
+
+%----------------------------- Section Styling -------------------------------
+\titleformat{\section}{\Large\bfseries\color{slateDark}}{\thesection}{0.6em}{}[\vspace{-4pt}\rule{\linewidth}{0.8pt}]
+\titlespacing*{\section}{0pt}{12pt}{6pt}
+\titleformat{\subsection}{\large\bfseries\color{slateMid}}{\thesubsection}{0.5em}{}
+\titlespacing*{\subsection}{0pt}{8pt}{3pt}
+
+%----------------------------- Header / Footer -------------------------------
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\color{slateMid}Camera Power Adapter --- PCB Design Report (Pass 4)}
+\fancyhead[R]{\small\color{slateMid}$55 \times 80\,\text{mm}$ $\cdot$ 4-Layer 2\,oz / 1\,oz}
+\fancyfoot[C]{\small\color{slateMid}Page \thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+%------------------------------- Helpers -------------------------------------
+\newcommand{\refd}[1]{\texttt{#1}}
+\newcommand{\tagRed}[1]{\textcolor{dvdtRed}{\textbf{#1}}}
+\newcommand{\tagBlue}[1]{\textcolor{didtBlue}{\textbf{#1}}}
+\newcommand{\tagMag}[1]{\textcolor{bothMag}{\textbf{#1}}}
+
+%=============================================================================
+\begin{document}
+
+%------------------------------ Compact Title Banner -------------------------
+\begin{tcolorbox}[colback=slateDark, colframe=slateDark, arc=4pt, boxrule=0pt,
+                  left=10pt, right=10pt, top=10pt, bottom=10pt]
+  {\LARGE\bfseries\color{white} Camera Power Adapter --- PCB Design Report}\\[4pt]
+  {\normalsize\color{white!85!black} Switching EMI ($dV/dt$ \& $di/dt$), Thermal Management, and Layout Guide $\cdot$ Pass 4 ($55 \times 80\,\text{mm}$)}
+\end{tcolorbox}
+
+\vspace{2pt}
+\begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}X l>{\raggedright\arraybackslash}X@{}}
+  \toprule
+  \textbf{Board Size} & $55.0 \times 80.0\,\text{mm}$ (\SI{4400}{\mm\squared}) &
+  \textbf{Stackup}    & 4-Layer FR-4 (\SI{1.6}{\mm}), ENIG \\
+  \textbf{Copper}     & 2\,oz outer / 1\,oz inner &
+  \textbf{Assembly}   & 169 parts (98 \refd{F.Cu} / 71 \refd{B.Cu}) \\
+  \textbf{Main Rail}  & \refd{VCAM}: 12/\SI{24}{\V}, \SI{10}{\A} lim &
+  \textbf{Aux Rail}   & \refd{VACC}: \SI{14.3}{\V}, \SI{3}{\A} (\SI{400}{\kHz}) \\
+  \textbf{Ports (6)}  & 1 In GND (\refd{J103}), 1 Out GND (\refd{J105}) &
+  \textbf{DRC Status} & \textbf{0 violations} (unrouted handoff) \\
+  \bottomrule
+\end{tabularx}
+
+%=============================================================================
+\section{High \texorpdfstring{$dV/dt$}{dV/dt} and High \texorpdfstring{$di/dt$}{di/dt} Switching Loop Analysis}
+%=============================================================================
+
+Every high-frequency EMI, ringing, and ground-bounce problem in a switch-mode converter comes from two physical mechanisms:
+\begin{itemize}[nosep, leftmargin=1.4em]
+  \item \tagBlue{High $di/dt$ (Blue)} --- $V = L\,\frac{di}{dt}$: paths carrying discontinuous pulsed current at a stiff DC voltage. Even a few nanohenries of loop inductance create destructive voltage spikes and magnetic (H-field) radiation. \textbf{Rule: minimize closed loop area with wide pours over the solid \refd{In1.Cu} \refd{GND} plane.}
+  \item \tagRed{High $dV/dt$ (Red)} --- $I = C\,\frac{dV}{dt}$: nodes carrying continuous inductor current while swinging rapidly between \SI{0}{\V} and \SIrange{24}{32}{\V}. Oversized copper acts as a capacitive E-field antenna into \refd{In1.Cu} and the magnet. \textbf{Rule: keep copper area compact and away from analog sense lines.}
+  \item \tagMag{High $dV/dt$ \& $di/dt$ (Magenta)}: switch-node MOSFET bridges and gate-drive/bootstrap loops experiencing \emph{both} fast voltage swings and pulsed current simultaneously. \textbf{Rule: route first; shortest, most compact copper on the entire board.}
+\end{itemize}
+
+%---------------------- FIGURE 1: COLOR-CODED SCHEMATIC ----------------------
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+  scale=0.88, transform shape,
+  >=Stealth,
+  didt/.style={draw=didtBlue, line width=2.4pt, line cap=round, line join=round},
+  dvdt/.style={draw=dvdtRed, line width=2.4pt, line cap=round, line join=round},
+  both/.style={draw=bothMag, line width=2.8pt, line cap=round, line join=round},
+  quiet/.style={draw=quietGray, line width=1.6pt, line cap=round},
+  comp/.style={draw=slateDark, fill=white, line width=1.1pt, rounded corners=2pt, font=\footnotesize\bfseries, align=center},
+  lbl/.style={font=\footnotesize\sffamily, inner sep=1pt}
+]
+  % Legend Bar (cleanly spaced, zero label collisions)
+  \draw[fill=boxBg, draw=slateMid!40, rounded corners=3pt] (0, 6.2) rectangle (18.4, 7.05);
+  \draw[dvdt] (0.35, 6.62) -- (1.0, 6.62);
+  \node[lbl, anchor=west, text=dvdtRed] at (1.12, 6.62) {\textbf{High $dV/dt$} ($I\!=\!C\frac{dV}{dt}$)};
+  \draw[didt] (5.55, 6.62) -- (6.2, 6.62);
+  \node[lbl, anchor=west, text=didtBlue] at (6.32, 6.62) {\textbf{High $di/dt$} ($V\!=\!L\frac{di}{dt}$)};
+  \draw[both] (10.75, 6.62) -- (11.4, 6.62);
+  \node[lbl, anchor=west, text=bothMag] at (11.52, 6.62) {\textbf{Both ($dV/dt$ \& $di/dt$)}};
+  \draw[quiet] (15.75, 6.62) -- (16.4, 6.62);
+  \node[lbl, anchor=west, text=quietGray] at (16.52, 6.62) {Quiet DC};
+
+  % Left Panel: LT8390 4-Switch Buck-Boost
+  \draw[fill=boxBg!60, draw=slateMid!35, rounded corners=4pt] (0, 0) rectangle (11.7, 5.95);
+  \node[font=\small\bfseries, text=slateDark] at (5.85, 5.62) {Main 4-Switch Buck-Boost (\refd{U1} LT8390 $\cdot$ \SI{250}{\kHz})};
+
+  % Quiet feeds + center GND
+  \draw[quiet, dashed] (0.2, 4.4) -- (1.1, 4.4);
+  \node[lbl, text=quietGray] at (0.6, 4.72) {\refd{VBUS}};
+  \draw[quiet, dashed] (10.6, 4.4) -- (11.5, 4.4);
+  \node[lbl, text=quietGray] at (11.05, 4.72) {\refd{VCAM}};
+  \draw[quiet] (3.4, 0.75) -- (8.3, 0.75);
+
+  % BLUE: Buck Input Hot Loop
+  \draw[didt] (1.1, 3.05) -- (1.1, 4.4) -- (2.25, 4.4);
+  \draw[didt] (1.1, 2.55) -- (1.1, 0.75) -- (3.4, 0.75) -- (3.4, 1.55);
+  \fill[didtBlue] (3.4, 0.75) circle (3.2pt);
+  \node[lbl, text=didtBlue] at (2.25, 0.35) {\textbf{Buck $di/dt$ loop}};
+
+  % BLUE: Boost Output Hot Loop
+  \draw[didt] (9.2, 4.4) -- (10.6, 4.4) -- (10.6, 3.05);
+  \draw[didt] (10.6, 2.55) -- (10.6, 0.75) -- (8.3, 0.75) -- (8.3, 1.55);
+  \fill[didtBlue] (8.3, 0.75) circle (3.2pt);
+  \node[lbl, text=didtBlue] at (9.45, 0.35) {\textbf{Boost $di/dt$ loop}};
+
+  % MAGENTA: SW1 & SW2 Legs
+  \draw[both] (3.05, 4.4) -- (3.4, 4.4) -- (3.4, 2.55);
+  \fill[bothMag] (3.4, 4.4) circle (3.8pt);
+  \node[lbl, text=bothMag, anchor=west] at (3.58, 3.35) {\textbf{SW1}};
+
+  \draw[both] (8.65, 4.4) -- (8.3, 4.4) -- (8.3, 2.55);
+  \fill[bothMag] (8.3, 4.4) circle (3.8pt);
+  \node[lbl, text=bothMag, anchor=east] at (8.12, 3.35) {\textbf{SW2}};
+
+  % RED: SW1 -> R201 -> L201 -> SW2
+  \draw[dvdt] (3.55, 4.4) -- (4.15, 4.4);
+  \draw[dvdt] (5.15, 4.4) -- (5.55, 4.4);
+  \draw[dvdt] (7.45, 4.4) -- (8.15, 4.4);
+  \node[lbl, text=dvdtRed] at (5.85, 3.82) {\textbf{High $dV/dt$ (continuous $I_L$)}};
+
+  % Input Cap C214-217
+  \draw[slateDark, line width=1.6pt] (0.7, 3.05) -- (1.5, 3.05);
+  \draw[slateDark, line width=1.6pt] (0.7, 2.72) -- (1.5, 2.72);
+  \draw[slateDark, line width=1.4pt] (1.1, 2.72) -- (1.1, 2.52);
+  \node[lbl, fill=boxBg!60, inner sep=1.5pt] at (1.98, 3.38) {\textbf{\refd{C214--17}}};
+  \node[lbl, text=quietGray] at (1.98, 2.85) {4$\times$10$\mu$F};
+
+  % MOSFETs Q201..Q204
+  \node[comp, minimum width=0.95cm, minimum height=0.62cm] at (2.65, 4.4) {\refd{Q201}};
+  \node[lbl, text=quietGray] at (2.65, 4.95) {Buck HS};
+  \node[comp, minimum width=0.92cm, minimum height=1.0cm] at (3.4, 2.05) {\refd{Q202}\\{\scriptsize LS}};
+  \node[comp, minimum width=0.95cm, minimum height=0.62cm] at (8.95, 4.4) {\refd{Q203}};
+  \node[lbl, text=quietGray] at (8.95, 4.95) {Boost HS};
+  \node[comp, minimum width=0.92cm, minimum height=1.0cm] at (8.3, 2.05) {\refd{Q204}\\{\scriptsize LS}};
+
+  % R201 & L201 & R202
+  \node[comp, draw=dvdtRed, minimum width=0.95cm, minimum height=0.45cm] at (4.65, 4.4) {\refd{R201}};
+  \node[lbl, text=quietGray] at (4.65, 4.88) {\SI{2}{\milli\ohm}};
+
+  % Inductor L201 coils
+  \draw[slateDark, line width=1.6pt]
+    (5.55, 4.4) arc[start angle=180, end angle=0, x radius=0.2375, y radius=0.28]
+    arc[start angle=180, end angle=0, x radius=0.2375, y radius=0.28]
+    arc[start angle=180, end angle=0, x radius=0.2375, y radius=0.28]
+    arc[start angle=180, end angle=0, x radius=0.2375, y radius=0.28];
+  \node[lbl] at (6.5, 4.95) {\textbf{\refd{L201} (\SI{6.8}{\micro\henry})}};
+
+  \node[comp, draw=didtBlue, minimum width=0.88cm, minimum height=0.45cm] at (9.95, 4.4) {\refd{R202}};
+  \node[lbl, text=quietGray] at (9.95, 3.92) {\SI{10}{\milli\ohm}};
+
+  % Output Cap C218-225
+  \draw[slateDark, line width=1.6pt] (10.2, 3.05) -- (11.0, 3.05);
+  \draw[slateDark, line width=1.6pt] (10.2, 2.72) -- (11.0, 2.72);
+  \draw[slateDark, line width=1.4pt] (10.6, 2.72) -- (10.6, 2.52);
+  \node[lbl, fill=boxBg!60, inner sep=1.5pt] at (9.65, 3.38) {\textbf{\refd{C218--25}}};
+  \node[lbl, text=quietGray] at (9.65, 2.85) {8$\times$10$\mu$F};
+
+  % U1 Gate-Drive Box
+  \draw[fill=white, draw=bothMag, line width=1.2pt, dashed, rounded corners=3pt] (4.22, 1.42) rectangle (7.48, 2.65);
+  \node[lbl] at (5.85, 2.26) {\textbf{\refd{U1} LT8390}};
+  \node[lbl, text=bothMag] at (5.85, 1.78) {TG/BG + \refd{C203}/\refd{C204}};
+
+  % Right Panel: TPS54360B Accessory Buck
+  \draw[fill=boxBg!60, draw=slateMid!35, rounded corners=4pt] (12.0, 0) rectangle (18.4, 5.95);
+  \node[font=\small\bfseries, text=slateDark] at (15.2, 5.62) {Accessory Buck (\refd{U3} $\cdot$ \SI{400}{\kHz})};
+
+  % Quiet VACC output
+  \draw[quiet] (16.7, 4.4) -- (17.7, 4.4) -- (17.7, 3.05);
+  \draw[quiet] (17.7, 2.65) -- (17.7, 0.75) -- (14.8, 0.75);
+  \node[lbl, text=quietGray] at (17.7, 4.78) {\refd{VACC}};
+
+  % BLUE: Accessory Buck Input Loop
+  \draw[didt] (12.8, 3.05) -- (12.8, 4.4) -- (13.45, 4.4);
+  \draw[didt] (12.8, 2.65) -- (12.8, 0.75) -- (14.8, 0.75) -- (14.8, 1.55);
+  \fill[didtBlue] (14.8, 0.75) circle (3.2pt);
+  \node[lbl, text=didtBlue] at (13.8, 0.35) {\textbf{400kHz $di/dt$}};
+
+  % MAGENTA: SW_ACC
+  \draw[both] (14.35, 4.4) -- (14.8, 4.4) -- (14.8, 2.45);
+  \fill[bothMag] (14.8, 4.4) circle (3.8pt);
+  \node[lbl, text=bothMag, anchor=west] at (14.98, 3.45) {\textbf{SW\_ACC}};
+
+  % RED: SW_ACC -> L301
+  \draw[dvdt] (14.95, 4.4) -- (15.45, 4.4);
+
+  % Components Right
+  \draw[slateDark, line width=1.6pt] (12.45, 3.05) -- (13.15, 3.05);
+  \draw[slateDark, line width=1.6pt] (12.45, 2.72) -- (13.15, 2.72);
+  \node[lbl, fill=boxBg!60, inner sep=1pt] at (13.55, 2.88) {\textbf{\refd{C301--2}}};
+  \node[comp, minimum width=0.95cm, minimum height=0.72cm] at (13.9, 4.4) {\refd{U3}\\{\scriptsize HS}};
+  % D301 Schottky
+  \draw[slateDark, fill=white, line width=1.3pt] (14.5, 1.65) -- (15.1, 1.65) -- (14.8, 2.38) -- cycle;
+  \draw[slateDark, line width=1.6pt] (14.5, 2.38) -- (15.1, 2.38);
+  \node[lbl] at (15.72, 2.02) {\textbf{\refd{D301}}};
+  % L301
+  \draw[slateDark, line width=1.6pt]
+    (15.45, 4.4) arc[start angle=180, end angle=0, x radius=0.156, y radius=0.22]
+    arc[start angle=180, end angle=0, x radius=0.156, y radius=0.22]
+    arc[start angle=180, end angle=0, x radius=0.156, y radius=0.22]
+    arc[start angle=180, end angle=0, x radius=0.156, y radius=0.22];
+  \node[lbl] at (16.1, 4.92) {\textbf{\refd{L301} (\SI{22}{\micro\henry})}};
+  % C306-308
+  \draw[slateDark, line width=1.6pt] (17.35, 3.05) -- (18.05, 3.05);
+  \draw[slateDark, line width=1.6pt] (17.35, 2.72) -- (18.05, 2.72);
+  \node[lbl, fill=boxBg!60, inner sep=1pt] at (16.75, 2.88) {\textbf{\refd{C306--8}}};
+\end{tikzpicture}
+\caption{Color-coded high-$dV/dt$ (red), high-$di/dt$ (blue), and combined (magenta) paths for both switching converters on the Camera Power Adapter.}
+\label{fig:dvdt-schematic}
+\end{figure}
+
+\subsection{Manual Routing Priority Table}
+\begin{table}[H]
+\centering\small
+\renewcommand{\arraystretch}{1.15}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{2.9cm} >{\raggedright\arraybackslash}p{4.8cm} X@{}}
+  \toprule
+  \textbf{Priority / Class} & \textbf{Board Nets \& Parts} & \textbf{PCB Routing Action} \\
+  \midrule
+  \tagMag{1. Both} ($dV/dt$ \& $di/dt$) &
+  \refd{SW1} (\refd{Q201}$\leftrightarrow$\refd{Q202}), \refd{SW2} (\refd{Q203}$\leftrightarrow$\refd{Q204}), \refd{SW\_ACC} (\refd{U3}$\leftrightarrow$\refd{D301}), \refd{TG}/\refd{BG}, \refd{C203}/\refd{C204}/\refd{C303} &
+  Ultra-short wide \refd{F.Cu} bridges; keep \refd{B.Cu} \refd{SW1}/\refd{SW2} islands strictly drain-sized; route gate drives direct and away from \refd{FB}/\refd{VC}. \\
+  \addlinespace[3pt]
+  \tagBlue{2. High $di/dt$} &
+  Buck in (\refd{C214--17}$\leftrightarrow$\refd{Q201}/\refd{Q202}); Boost out (\refd{Q203}$\to$\refd{R202}$\to$ \refd{C218--25}/\refd{Q204}); Acc in (\refd{C301--02}$\leftrightarrow$\refd{U3}/\refd{D301}) &
+  Wide \refd{F.Cu}/\refd{In2.Cu} pours; place multiple \refd{GND} vias right at \refd{Q202}/\refd{Q204} sources, \refd{D301} anode, and 1210 cap \refd{GND} pads down to \refd{In1.Cu}. \\
+  \addlinespace[3pt]
+  \tagRed{3. High $dV/dt$} &
+  \refd{SW1}$\to$\refd{R201}$\to$\refd{/LSN}$\to$\refd{L201}, \refd{L201}$\to$\refd{SW2}, \refd{SW\_ACC}$\to$\refd{L301} &
+  Keep copper snug to pads (no antenna pours); route \refd{R201} Kelvin pair (\refd{LSP}/\refd{LSN} + \refd{C207}) tightly coupled back to \refd{U1}. \\
+  \addlinespace[3pt]
+  \textbf{4. Quiet DC / Analog} &
+  \refd{IN1}/\refd{IN2}$\to$\refd{Q101--04}$\to$\refd{C108}, \refd{VACC} (\refd{C306--09}$\to$\refd{J106}), \refd{U201--03} OVP/OTP &
+  Route \refd{FB}, \refd{VC}, and OVP/OTP divider traces far from Red/Magenta nodes over uninterrupted \refd{In1.Cu} \refd{GND}. \\
+  \bottomrule
+\end{tabularx}
+\end{table}
+
+%---------------------- FIGURE 2: PASS 4 PCB HOT-LOOP MAP --------------------
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+  x=1.95mm, y=1.95mm,
+  part/.style={draw=slateMid!65, fill=slateMid!12, line width=0.6pt, rounded corners=1.5pt},
+  plbl/.style={font=\scriptsize\bfseries\sffamily, text=slateDark, inner sep=0.5pt}
+]
+  % Board rotated 90 deg CCW: tx = by - 40.35 (0..80mm), ty = -(bx - 100.35) (0..-55mm)
+  \draw[fill=boxBg, draw=slateDark, line width=1.4pt, rounded corners=3pt] (0, 0) rectangle (80, -55);
+  \node[font=\footnotesize\bfseries\sffamily, text=slateMid, anchor=west] at (0, 2.4) {$\leftarrow$ INPUTS (\refd{J101}/\refd{J103}/\refd{J102}/\refd{J106})};
+  \node[font=\footnotesize\bfseries\sffamily, text=slateMid, anchor=east] at (80, 2.4) {OUTPUTS (\refd{J104}/\refd{J105}) $\rightarrow$};
+
+  % Magnet Thermal Pad Zone: X in [122.9, 152.9] -> ty in [-22.55, -52.55]; Y in [65.3, 119.5] -> tx in [24.95, 79.15]
+  \draw[fill=magGold, fill opacity=0.13, draw=magGold, line width=1.2pt, dashed] (24.95, -22.55) rectangle (79.15, -52.55);
+  \node[font=\scriptsize\bfseries\sffamily, text=magGold!85!black, anchor=south east] at (78.4, -52.0) {30$\times$54.2\,mm Exposed ENIG \refd{B.Cu} Magnet Pad};
+
+  % OVERLAYS FIRST (translucent so ALL component outlines & RefDes stay 100% crisp on top!)
+  \draw[draw=didtBlue, fill=didtBlue, fill opacity=0.14, line width=1.6pt, dashed, rounded corners=2pt]
+    (21.2, -21.5) rectangle (40.7, -28.6);
+  \draw[draw=didtBlue, fill=didtBlue, fill opacity=0.14, line width=1.6pt, dashed, rounded corners=2pt]
+    (25.8, -28.6) -- (62.8, -28.6) -- (62.8, -37.5) -- (49.0, -37.5) -- (40.7, -34.4) -- (25.8, -34.4) -- cycle;
+  \draw[draw=didtBlue, fill=didtBlue, fill opacity=0.12, line width=1.5pt, dashed, rounded corners=2pt]
+    (25.8, -46.9) -- (45.8, -46.9) -- (45.8, -34.4) -- (40.7, -34.4) -- (40.7, -54.2) -- (25.8, -54.2) -- cycle;
+
+  % Key Pass 4 Components (exact coords: tx = by-40.35, ty = -(bx-100.35))
+  \draw[part] (8.9, -7.5) rectangle (20.8, -18.2); \node[plbl] at (14.85, -12.85) {L201};
+  \draw[part] (21.9, -13.6) rectangle (25.4, -20.8); \node[plbl, rotate=90] at (23.65, -17.2) {R201};
+  \draw[part] (21.6, -21.9) rectangle (24.9, -40.9); \node[plbl, rotate=90] at (23.25, -31.4) {C214--17};
+  \draw[part] (26.0, -22.9) rectangle (32.9, -28.3); \node[plbl] at (29.45, -25.6) {Q201};
+  \draw[part] (33.5, -22.9) rectangle (40.4, -28.3); \node[plbl] at (36.95, -25.6) {Q202};
+  \draw[part] (26.0, -28.8) rectangle (32.9, -34.2); \node[plbl] at (29.45, -31.5) {Q203};
+  \draw[part] (33.5, -28.8) rectangle (40.4, -34.2); \node[plbl] at (36.95, -31.5) {Q204};
+  \draw[part] (41.0, -23.6) rectangle (48.3, -33.5); \node[plbl] at (44.65, -28.55) {U1};
+  \draw[part] (49.1, -24.9) rectangle (52.6, -32.2); \node[plbl, rotate=90] at (50.85, -28.55) {R202};
+  \draw[part] (53.2, -23.5) rectangle (62.5, -37.2); \node[plbl] at (57.85, -30.35) {C218--25};
+  \draw[part] (63.1, -27.5) rectangle (71.4, -49.2); \node[plbl, rotate=90] at (67.25, -38.35) {C226--27};
+  \draw[part] (26.0, -34.8) rectangle (40.4, -46.8); \node[plbl] at (33.2, -40.8) {Q101--04};
+  \draw[part] (8.7, -43.9) rectangle (22.3, -53.9); \node[plbl] at (15.5, -48.9) {L301};
+  \draw[part] (26.0, -47.2) rectangle (33.2, -52.7); \node[plbl] at (29.6, -49.95) {U3};
+  \draw[part] (34.0, -47.7) rectangle (43.7, -54.0); \node[plbl] at (38.85, -50.85) {D301};
+  \draw[part] (41.0, -34.6) rectangle (45.5, -41.5); \node[plbl, rotate=90] at (43.25, -38.05) {C301--2};
+  \draw[part] (50.9, -39.0) rectangle (61.2, -47.4); \node[plbl] at (56.05, -43.2) {C309};
+  \draw[part] (40.9, -8.5) rectangle (51.4, -19.8); \node[plbl] at (46.15, -14.15) {C108};
+  \draw[part] (53.0, -1.8) rectangle (71.5, -18.5); \node[plbl, align=center] at (62.25, -10.15) {OVP / OTP\\U201--U203};
+  \draw[part] (1.6, -10.5) rectangle (7.3, -45.8); \node[plbl, rotate=90] at (4.45, -28.15) {J101 / J103 / J102 / J106};
+  \draw[part] (72.5, -31.8) rectangle (78.4, -48.5); \node[plbl, rotate=90] at (75.45, -40.15) {J104 / J105};
+
+  % OVERLAYS: High dV/dt (RED paths)
+  \draw[draw=dvdtRed, line width=2.4pt, line cap=round, line join=round]
+    (33.2, -25.6) -- (23.65, -20.8) -- (23.65, -17.2) -- (16.5, -12.85);
+  \draw[draw=dvdtRed, line width=2.4pt, line cap=round, line join=round]
+    (16.5, -15.8) -- (26.2, -20.8) -- (33.2, -31.5);
+  \draw[draw=dvdtRed, line width=2.4pt, line cap=round]
+    (29.6, -49.95) -- (21.5, -48.9);
+
+  % OVERLAYS: Both dV/dt & di/dt (MAGENTA bridges)
+  \draw[draw=bothMag, line width=3.4pt, line cap=round] (31.2, -25.6) -- (35.2, -25.6);
+  \fill[bothMag] (33.2, -25.6) circle (1.1);
+  \draw[draw=bothMag, line width=3.4pt, line cap=round] (31.2, -31.5) -- (35.2, -31.5);
+  \fill[bothMag] (33.2, -31.5) circle (1.1);
+  \draw[draw=bothMag, line width=3.4pt, line cap=round] (32.0, -50.1) -- (36.5, -50.5);
+  \fill[bothMag] (34.2, -50.3) circle (1.1);
+\end{tikzpicture}
+\caption{Pass 4 $55 \times 80\,\text{mm}$ PCB floorplan (rotated \ang{90} CCW) showing exact physical locations of the \tagMag{Magenta}, \tagBlue{Blue}, and \tagRed{Red} switching regions relative to the $30.0 \times 54.2\,\text{mm}$ magnet thermal pad.}
+\label{fig:pcb-map}
+\end{figure}
+
+%=============================================================================
+\section{Thermal Management \& Magnet Interface}
+%=============================================================================
+
+Because the adapter operates inside a sealed 3D-printed SR3 battery box, top-side convection is ineffective and top heatsinks violate the \SI{13.5}{\mm} ceiling. Replacing the legacy lossy converter (\SIrange{15}{25}{\W} loss) with \refd{CSD18540Q5B} (\SI{2.6}{\milli\ohm}, \SI{20}{\nano\coulomb}) and \refd{XAL1010-682MED} (\SI{8.1}{\milli\ohm}) cuts dissipation by \textbf{3--4$\times$}, allowing all remaining heat to conduct downward through the PCB into the enclosure's $30 \times 60\,\text{mm}$ metal magnet and the metal Arriflex camera body.
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}X r r r r@{}}
+  \toprule
+  \textbf{Operating Corner} & \textbf{Selector} & \textbf{FETs+\refd{U1}} & \textbf{\refd{L201}+R} & \textbf{Total Loss} \\
+  \midrule
+  \SI{24}{\V}--\SI{28}{\V} $\to$ \SI{24}{\V} (\SI{150}{\W} cont) & \SI{1.6}{\W} & \SI{2.05}{\W} & \SI{1.4}{\W} & \textbf{$\approx$ \SI{5.0}{\W}} ($\sim$96\%) \\
+  \SI{14.4}{\V} $\to$ \SI{12}{\V} (\SI{120}{\W}, \SI{10}{\A}) & \SI{2.9}{\W} & \SI{1.72}{\W} & \SI{2.25}{\W} & \textbf{$\approx$ \SI{6.9}{\W}} \\
+  Typical burst (2--\SI{4}{\A}) & $<$\SI{0.4}{\W} & $<$\SI{0.8}{\W} & $<$\SI{0.45}{\W} & \textbf{$<$ \SI{1.7}{\W}} \\
+  Accessory \refd{U3} (\SI{28}{\V}$\to$\SI{14.3}{\V}) & --- & --- & --- & \SI{0.8}{\W} / \SI{3.5}{\W} \\
+  \bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Bottom-Side Exposed ENIG Thermal Padding (\texorpdfstring{$30.0 \times 54.2\,\text{mm}$}{30.0 x 54.2 mm})}
+\begin{itemize}[nosep, leftmargin=1.4em]
+  \item \textbf{Thermal core alignment:} All 8 power MOSFETs (\refd{Q101--Q104}, \refd{Q201--Q204}) plus \refd{U1} (\refd{LT8390}) and \refd{U3} (\refd{TPS54360B}) exposed pads sit 100\% inside the magnet rectangle ($X \in [122.9, 152.9]$, $Y \in [65.3, 119.5]$).
+  \item \textbf{174 thermal vias (\SI{0.3}{\mm} drill / \SI{0.6}{\mm} pad):} \textbf{92 VIPPO vias} (epoxy-plugged, capped, and planarized so solder paste never wicks during reflow: $3\times3$ at \SI{1.0}{\mm} pitch in all 8 FET drains for zero \refd{In1.Cu} copper slivers, $2\times4$ in \refd{U1}/\refd{U3} EPs, $2\times2$ in \refd{U201} EP) plus \textbf{82 \refd{GND} stitching vias} across the surrounding magnet \refd{GND} pad.
+  \item \textbf{Exposed ENIG copper \& solder-mask dams:} \textbf{11 filled \refd{B.Mask} openings} expose bare 2\,oz ENIG copper over the 8 priority-1 live FET drain islands (\refd{IN1\_FUSED}, \refd{IN2\_FUSED}, \refd{VBUS}, \refd{/VOUT\_REG}, plus compact drain-sized \refd{/SW1}/\refd{/SW2}) and the surrounding \refd{B\_THERM\_MAGNET\_GND} pour (\SI{0.50}{\mm} copper clearance). Each \refd{B.Mask} opening is inset \SI{0.20}{\mm} inside its copper edge, preserving \textbf{$\ge$ \SI{0.90}{\mm} black solder-mask dams} between every live potential and \refd{GND} (and around \refd{J104} \refd{VCAM}).
+  \item \textbf{Inductor \& thermal-sensor placement:} \refd{L201} (\SI{5.77}{\mm} clear) and \refd{L301} (\SI{2.35}{\mm} clear) sit in the top corners strictly off the magnet so DC bias fields cannot saturate their cores. \refd{TH201} (\SI{10}{\kilo\ohm} NTC, latching shutdown at \SI{85.5}{\celsius}) sits tight against \refd{Q201}/\refd{L201} hot copper on \refd{F.Cu}.
+\end{itemize}
+
+\begin{tcolorbox}[colback=warnBg, colframe=warnBorder, arc=3pt, boxrule=1pt,
+                  left=8pt, right=8pt, top=6pt, bottom=6pt]
+  \textbf{\textcolor{dvdtRed}{Mandatory Dielectric Isolation (\refd{TPAD1}):}} Because bare ENIG copper carrying live potentials (\refd{IN1\_FUSED}, \refd{IN2\_FUSED}, \refd{VBUS}, \refd{SW1}, \refd{SW2}, \refd{VOUT\_REG}) and \refd{GND} is intentionally exposed inside the $30.0 \times 54.2\,\text{mm}$ dashed \refd{B.SilkS} perimeter, an electrically insulating silicone thermal gap pad (\textbf{\SIrange{1.5}{2.0}{\mm} thick, \SIrange{3}{6}{\watt\per\meter\per\kelvin}, $\ge$ \SI{4}{\kilo\volt\per\mm}}) MUST be installed before mounting against the conductive magnet. Never press bare \refd{B.Cu} against metal.
+\end{tcolorbox}
+
+%=============================================================================
+\section{Additional Key Design \& Manufacturing Considerations}
+%=============================================================================
+
+\begin{itemize}[nosep, leftmargin=1.4em]
+  \item \textbf{Two-sided placement \& DFM (98 \refd{F.Cu} / 71 \refd{B.Cu}):} All switching parts, ICs, power FETs, inductors, bulk cans, \refd{1210} ceramics, fuses, diodes, shunts, SOT-23 transistors, \refd{TH201}, \refd{JP201}, LEDs, and M3 terminals stay on \refd{F.Cu} with wide routing channels. Only 71 low-profile non-switching \refd{0603}/\refd{0805} passives sit on \refd{B.Cu}, strictly $\ge$ \SI{1.92}{\mm} outside the magnet (exceeding the \SI{1.50}{\mm} keepout) and clear of \refd{Left Boss \#1}. All passives are $\ge$ \refd{0603} for self-assembly.
+  \item \textbf{Consolidated power terminals (6$\times$ M3):} Exactly one ground port per side --- \refd{J103} (\refd{INPUT\_GND}) with \refd{J101}/\refd{J102}/\refd{J106} on the top edge (keeping \refd{J106} \refd{VACC} off the magnet), and \refd{J105} (\refd{OutNeg}, shared \refd{VCAM}/\refd{VACC} return) with \refd{J104} (\refd{OutPos}) on the bottom edge.
+  \item \textbf{Kelvin current sensing:} Route \refd{R201} (\SI{2.0}{\milli\ohm}, \SI{25}{\A} peak) \refd{LSP}/\refd{LSN} and \refd{R202} (\SI{10.0}{\milli\ohm}, \SI{10.0}{\A} CC limit) \refd{ISP}/\refd{ISN} from the inside of their \refd{2512} pads as tight differential pairs with \SI{100}{\nano\farad} filter caps (\refd{C207}/\refd{C206}) right at \refd{U1}.
+  \item \textbf{Protection \& fail-safe architecture:} Bidirectional \refd{SMBJ33CA} input TVSs plus \SI{100}{\ohm}/\refd{BZT52C39} pin clamps protect \refd{U2}'s \SI{42}{\V} ceiling under \SI{-32}{\V} reverse polarity and \SI{53.3}{\V} surges. Fail-safe solder bridge \refd{JP201} defaults to \SI{12}{\V} when open (\SI{24}{\V} shorted) and tracks both \refd{U1} \refd{FB} and the independent \refd{LM2903}/\refd{TL431} latching Output OVP (+17.5\%, pulling \refd{U2} \refd{EN} low in $\sim$\SI{1}{\micro\second} with lean \refd{VBUS} bulk capacitance so stored energy cannot spike a \SI{12}{\V} camera).
+\end{itemize}
+
+%---------------------- FIGURE 3: PASS 4 3D RENDERS --------------------------
+\begin{figure}[H]
+\centering
+\begin{minipage}[t]{0.47\linewidth}
+  \centering
+  \includegraphics[width=0.92\linewidth]{figures/pass4_top.png}\\[-2pt]
+  {\footnotesize\textbf{(a) Top (\refd{F.Cu}):} 98 parts, de-crowded power \& switching stages.}
+\end{minipage}
+\hfill
+\begin{minipage}[t]{0.47\linewidth}
+  \centering
+  \includegraphics[width=0.92\linewidth]{figures/pass4_bottom.png}\\[-2pt]
+  {\footnotesize\textbf{(b) Bottom (\refd{B.Cu}):} $30.0 \times 54.2\,\text{mm}$ exposed ENIG pad + 71 passives ($\ge$\SI{1.92}{\mm} clear).}
+\end{minipage}
+\caption{Pass 4 KiCad 10 3D board views (0 DRC violations, 174 thermal vias, pre-filled zones, ready for manual copper routing).}
+\label{fig:renders}
+\end{figure}
+
+\end{document}

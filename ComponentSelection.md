@@ -1,161 +1,87 @@
-# Component Selection Rationale — LT8390 Buck-Boost Stage
+# Component Selection & Design Calculations
 
-Why each component in `BuckBoostTopology.md` / `SchematicBOM.md` has the value it has, grouped by function.
+Engineering derivations and datasheet traceability for every component in [BuckBoostTopology.md](./BuckBoostTopology.md) and [SchematicBOM.md](./SchematicBOM.md).
 
-**Page references** are exact pages of the **LT8390 datasheet, Rev. F (30-page edition)** — the same document as the local scan `Datasheets/LTC8390.pdf` (ADI file `8390f`). The Applications Information section spans **pp. 17–25**; that is where most component decisions come from. Other revisions paginate differently (e.g., the 32-page Rev. D shifts these pages by ~+1), so stick to the local 30-page copy when checking. Where a value comes from a different datasheet (MOSFET, TL431), it says so explicitly.
-
----
-
-## 1. Controller
-
-| Part # | Why this value was chosen | LT8390 datasheet page |
-|---|---|---|
-| U1 (LT8390EFE) | Only a 4-switch single-inductor controller regulates with VIN above, below **or equal to** VOUT — required because the 11–36 V mux output straddles both the 12 V and 24 V settings. Also needed: peak-buck/peak-boost current mode (clean region transitions), ±1.5 % VOUT accuracy, input/output current regulation (the CC limit), spread spectrum (EMI), integrated bootstrap diodes, PGOOD, and a latch-off fault mode (required by the over-temp shutdown scheme). TSSOP-28 FE chosen for the exposed-pad thermal path. | **p. 1** (Features/Description + 12 V/4 A typical application); **p. 2** (pin configuration, θJA = 30 °C/W, "exposed pad (pin 29) is GND, must be soldered to PCB") |
-
-## 2. Power MOSFETs (all four switches)
-
-| Part # | Why this value was chosen | LT8390 datasheet page |
-|---|---|---|
-| Q3, Q4, Q5, Q6 (NCEP40T11G) | The datasheet states the gate drive is the 5 V INTVCC rail, so **logic-level MOSFETs are mandatory**. The NCEP40T11G is characterized at VGS = 4.5 V (RDS(ON) ≈ 3.3 mΩ typ, from `Datasheets/NCEP40T11G.pdf`), is fully enhanced by the ~5 V drive, and its Qg ≈ 60 nC keeps the INTVCC budget workable. Its 40 V BVDSS on the 36 V rail leaves only ~11 % ringing headroom — a flagged, bench-verify risk (BuckBoostTopology §6.6), accepted for the low RDS(ON). | **p. 19** (Power MOSFET Selection: VBR(DSS), VGS(TH), RDS(ON), CRSS; "logic-level threshold MOSFETs must be used"); **p. 21** (INTVCC dissipation = VIN·IINTVCC, TJ = TA + P·θJA — the check that drives FET Qg and 200 kHz); **p. 25** (compact placement of switches with their caps/diodes) |
-
-## 3. Inductor current sense (cycle-by-cycle peak limit)
-
-| Part # | Why this value was chosen | LT8390 datasheet page |
-|---|---|---|
-| R5 (2 mΩ) | Peak current limit = 50 mV / RSENSE → **25 A typical**, above the ~19 A worst-case inductor peak (11 V in, 24 V out, 8 A). The datasheet equations give RSENSE(BOOST) ≈ 2.64 mΩ at that corner; choosing 2 mΩ leaves **24 % margin**, satisfying the "final value 20–30 % below calculated, low-ESL" rule. The 300 W reference design uses the same 2 mΩ (×2 parallel). | **p. 18** ("duty cycle independent maximum current sense thresholds (50 mV in peak-buck and 50 mV in peak-boost)"); **p. 19** (RSENSE(BUCK)/RSENSE(BOOST) equations + 20–30 % margin + low-ESL rule); **p. 9** (LSP/LSN pin functions — Kelvin connection); **p. 25** (Kelvin layout + sense-line routing); **p. 27** (300 W app: 2 mΩ ×2) |
-
-## 4. Output current sense (constant-current limit + monitor)
-
-| Part # | Why this value was chosen | LT8390 datasheet page |
-|---|---|---|
-| R11 (12 mΩ) | With CTRL ≥ 1.35 V the ISP/ISN threshold is fixed at 100 mV full scale, so IIS(MAX) = 100 mV / RIS = **8.33 A** — the top of the 6–8 A design rating. Keeps the sense drop at 0.1 W during 8 A bursts. Same scheme as the datasheet's apps (15 mΩ → 6.7 A on the 12 V/4 A; 6 mΩ×2 → 33 A on the 300 W). | **p. 21** (RIS in the output path, Kelvin-sensed by ISP/ISN; "tie CTRL higher than 1.35 V to get the full-scale 100 mV"); **p. 22** (IIS(MAX) = 100 mV/RIS); **p. 10** (CTRL and ISP/ISN pin functions); **p. 23** (ISMON = 10·V(ISP−ISN) + 0.25 V → clean 0.25–1.25 V monitor range); **p. 26–27** (RIS precedents) |
-
-## 5. Main inductor
-
-| Part # | Why this value was chosen | LT8390 datasheet page |
-|---|---|---|
-| L1 (10 µH, ≥18 A sat) | 10 µH at 200 kHz gives ≈3 A ripple at the worst corner and satisfies every datasheet minimum with margin: slope-compensation stability needs L > 10·VOUT·RSENSE/f ≈ 2.4 µH, and the LBUCK/LBOOST equations are met in both regions. Ferrite, low-DCR construction per the selection guidance. 18 A saturation vs ~19 A corner peak is the documented height-budget tradeoff (§9 of the build guide). | **p. 18** (Inductor Selection: ΔIL equations, LBUCK/LBOOST minimums, slope-compensation inequality, "low core loss, such as ferrite… low DC resistance") |
-
-## 6. Switching frequency
-
-| Part # | Why this value was chosen | LT8390 datasheet page |
-|---|---|---|
-| R12 (226 kΩ) | Table 1 maps 200 kHz ← **226 kΩ, 1 %**. 200 kHz is the thermal/inductor-size compromise: "selection of switching frequency is a tradeoff between efficiency and component size." Spread spectrum (SYNC/SPRD tied to INTVCC) then modulates ±15 % around 200 kHz for EMI, with no downside for this load. | **p. 17** (RT selection + Table 1 "Switching Frequency vs RT Value (1 % Resistor)" + Spread Spectrum Frequency Modulation section); **p. 5** (EC table: RT = 226 kΩ → 190/200/210 kHz); **p. 10** (SYNC/SPRD pin function: "tie to INTVCC for ±15 % triangle spread spectrum") |
-
-## 7. Enable / UVLO divider
-
-| Part # | Why this value was chosen | LT8390 datasheet page |
-|---|---|---|
-| R8 (365 kΩ), R9 (56.2 kΩ) | VIN(UVLO+) = 1.233 V·(R1+R2)/R2 + 2.5 µA·R1 ≈ **10.15 V on**; VIN(UVLO−) = 1.220 V·(R1+R2)/R2 ≈ **9.14 V off**. Deliberately below the LTC4417's 11 V floor so the priority mux arbitrates its inputs first. This exact divider (365 k/56.2 k) is used by the datasheet's own 9–36 V application. Figure 12 also shows the NMOS-pulls-EN/UVLO-low shutdown topology our over-temp latch (Q10) copies. | **p. 21** (UVLO programming formulas + Figure 12 external shutdown); **p. 3** (EC: EN/UVLO falling threshold 1.220 V, hysteresis current); **p. 9** ("force below 0.3 V to shut down"; "above 1.233 V for normal operation"); **p. 27** (300 W app: same 365 k/56.2 k) |
-
-## 8. INTVCC rail bypass
-
-| Part # | Why this value was chosen | LT8390 datasheet page |
-|---|---|---|
-| C15 (4.7 µF) | INTVCC regulator supplies ~110 mA gate-drive peaks and **must** be bypassed with a minimum 4.7 µF ceramic — value taken verbatim from both the pin function and the INTVCC Regulator section. (This is the cap that was miswired to SYNC/SPRD; now INTVCC↔GND.) | **p. 9** (pin function: "minimum 4.7 µF ceramic capacitor"); **p. 21** (INTVCC Regulator: 110 mA, bypass requirement, VIN·IINTVCC self-heating check) |
-| C28 (1 µF) | The layout checklist recommends an **additional 1 µF immediately next to the INTVCC pin and power ground** to "improve noise performance substantially" — added on top of the 4.7 µF. | **p. 25** (PCB layout checklist: additional 1 µF at INTVCC pin) |
-
-## 9. Bootstrap capacitors
-
-| Part # | Why this value was chosen | LT8390 datasheet page |
-|---|---|---|
-| C10, C18 (100 nF, X7R) | Bootstrap caps must store ~**100× the gate charge** of the top switches (A and D); "in most applications a 0.1 µF to 0.47 µF, X5R or X7R… is adequate." 100 nF X7R sits at the recommended value for the NCEP40T11G's ~60 nC gates (≈6× the stored-charge requirement). Placed hard against U1. | **p. 21** (bootstrap paragraph: 100× gate charge, 0.1–0.47 µF X5R/X7R); **p. 9** (BST1 pin function — integrated bootstrap diode) |
-
-## 10. Input rail: VIN bypass + input capacitors
-
-| Part # | Why this value was chosen | LT8390 datasheet page |
-|---|---|---|
-| C8 (1 µF) | The VIN pin (sense input to the regulator) **must be locally bypassed with a minimum 1 µF ceramic** — placed close to U1/Q6. | **p. 9** (VIN pin function: "minimum 1 µF ceramic capacitor") |
-| C11–C14 (4 × 10 µF, 50 V, X7R/X7S 1210) | Input capacitance suppresses the ripple from discontinuous input current; the datasheet's worst-case input RMS is **IOUT/2 at VIN = 2·VOUT** (≈4 A at the 8 A burst rating), shared across four 1210 ceramics. 50 V rating for the 36 V rail (50 V X7R still derates ~40 % at 36 V — four parts in parallel cover it). The 9–36 V, 300 W reference app uses the same 10 µF/50 V ×4 (+ bulk). | **p. 20** (CIN and COUT Selection + IRMS ≈ IOUT(MAX)·√(VOUT/VIN·(VIN/VOUT−1)), max IOUT/2); **p. 24** (efficiency: CIN filters the large buck-region RMS input current, low ESR required); **p. 27** (300 W app: 10 µF 50 V ×4) |
-
-## 11. VOUT pin bypass / region detect
-
-| Part # | Why this value was chosen | LT8390 datasheet page |
-|---|---|---|
-| C24 (1 µF) | The VOUT pin senses the output for **region detection** (buck ↔ buck-boost ↔ boost transitions) and powers the LOADTG drive, so it must be locally bypassed with a minimum 1 µF ceramic, wired to the VOUT_REG node. | **p. 10** (VOUT pin function: region detect + "minimum 1 µF ceramic capacitor") |
-
-## 12. Output capacitors
-
-| Part # | Why this value was chosen | LT8390 datasheet page |
-|---|---|---|
-| C19–C22 (4 × 10 µF, 50 V) + C23 (180 µF polymer) | The datasheet prescribes a **parallel combination** of ceramics (suppress HF switching spikes, placed near the regulator) plus **low-ESR bulk** (OS-CON/POSCAP named — hence the 180 µF polymer) to handle the large boost-region output RMS current without AC I²R loss. Same structure as the reference apps (ceramics + 560 µF bulk on the 300 W). | **p. 20** (CIN and COUT Selection: parallel combination, low ESR/high ripple rating, "ceramic capacitors should be placed near the regulator input and output"); **p. 24** (efficiency: COUT filters large RMS output current in boost; low ESR); **p. 27** (300 W app: 47 µF ×4 + 560 µF ×2) |
-
-## 13. VREF rail and its ties
-
-| Part # | Why this value was chosen | LT8390 datasheet page |
-|---|---|---|
-| C16 (470 nF) | VREF is a 2.00 V, 1 mA-capable reference; the pin function specifies **0.47 µF ceramic bypass** — value verbatim. | **p. 9** (VREF pin function: 2 V/1 mA + "0.47 µF ceramic capacitor") |
-| R10 (499 kΩ, SS→VREF) | Selects **latch-off on output short**: with 499 kΩ the LT8390 "stops switching until the EN/UVLO pin is pulled low and high to restart" — exactly what the over-temp latch does. (No resistor = hiccup; 100 k = keep-running.) | **p. 10** (SS pin function: three fault modes, 499 kΩ = latch-off); **p. 24** (fault-mode details: hiccup/latch-off/keep-running) |
-| CTRL + LOADEN ties (no parts) | CTRL must not be left open — tie to VREF (gives the full-scale 100 mV threshold, group 4). LOADEN unused → tie to VREF or INTVCC. Both are direct wires to the VREF pin, so no resistor is needed. | **p. 22** ("CTRL pin should not be left open (tie to VREF if not used)"); **p. 9** (LOADEN pin function: "if the load switch control is not used, tie this pin to VREF or INTVCC") |
-
-## 14. Soft-start
-
-| Part # | Why this value was chosen | LT8390 datasheet page |
-|---|---|---|
-| C9 (100 nF) | tSS = 1 V·CSS/12.5 µA ≈ **8 ms** — gentle enough to limit inrush through R5 without hitting the 25 A peak limit. The datasheet calls 0.1 µF "a good starting point" and requires **CSS ≥ 5–10× the VC compensation capacitor** (100 nF vs 15 nF = 6.7×, satisfied). | **p. 23** (soft-start: 12.5 µA charge, 0.25 V→1 V ramp); **p. 24** (CSS 5–10× CVC rule + 0.1 µF starting point + SS as fault timer); **p. 10** (SS pin function) |
-
-## 15. Loop compensation
-
-| Part # | Why this value was chosen | LT8390 datasheet page |
-|---|---|---|
-| R13 (15 kΩ) + C25 (15 nF) | Series R-C from VC to GND is the datasheet's compensation network form. Starting values **copied from the datasheet's own 300 W application (15 k + 15 nF)**, which shares our 9–36 V input range; to be bench-tuned with load transients at both 12 V and 24 V. Must sit close to the IC, between VC and signal ground. | **p. 10** (VC pin function: "compensate the control loop with an external RC network"); **p. 25** (layout checklist: VC network close to IC); **p. 27** (300 W app: 15 nF + 15 k — the value source) |
-
-## 16. Sense-line filters (optional, placed)
-
-| Part # | Why this value was chosen | LT8390 datasheet page |
-|---|---|---|
-| C26 (100 nF, ISP↔ISN) | R11 sits **between the output decoupling and bulk capacitors** — the exact Figure 14b case where "a low pass filter formed by RF and CF is recommended to reduce the current ripple and stabilize the current loop." 100 nF provisional pending bench check. | **p. 22** (RF/CF filter recommendation, Figure 14b case) |
-| C27 (100 nF, LSP↔LSN) | Layout checklist: "the filter capacitor between LSP and LSN should be **as close as possible to the IC**" — added to keep switching-node noise out of the 50 mV sense signal. | **p. 25** (PCB layout checklist: LSP–LSN filter cap) |
-
-## 17. Optional dead-time Schottkys (placed)
-
-| Part # | Why this value was chosen | LT8390 datasheet page |
-|---|---|---|
-| D5 (across Q4), D6 (across Q3) | The datasheet's optional **DB (parallel with switch B) and DD (parallel with switch D)** conduct during dead time, preventing the synchronous switches' body diodes from storing charge — "they improve converter efficiency and reduce switch voltage stress." Mapped to our refs: DB = Q4 (buck low-side), DD = Q3 (boost high-side). Any 40 V-class, low-Qrr Schottky of adequate current rating works; exact part TBD at ordering. | **p. 20** (Schottky Diode (DB, DD) Selection); **p. 25** (placement: "Place CIN, switch A, switch B and DB in one compact area. Place COUT, switch C, switch D and DD in one compact area") |
-
-## 18. PGOOD pull-up and fault-LED drive
-
-| Part # | Why this value was chosen | LT8390 datasheet page |
-|---|---|---|
-| R30 (10 kΩ), R31 (1 kΩ) | PGOOD is **open-drain and requires an external pull-up**; allowed to INTVCC (≤6 V abs max). Critically, PGOOD is pulled **low when FB is within ±10 %** (low = good, high-Z = fault), so R30 is the only pull-up: on a fault it lets the node (and Q11's base, via R31) rise to INTVCC and light the red LED; in regulation PGOOD holds it at ~0 V. R30/R31 also set the base current (~0.4 mA) for the ~10 mA LED. | **p. 10** (PGOOD pin function: "pulled low when the FB pin is within ±10 % of the final regulation voltage"); **p. 23** ("requires an external pull-up… to INTVCC or an external voltage source of up to 6 V") |
-
-## 19. Feedback divider / output-voltage select
-
-| Part # | Why this value was chosen | LT8390 datasheet page |
-|---|---|---|
-| R15 (110 kΩ), R16 (120 kΩ), R17 (10 kΩ), J1 (2-pin shunt) | Output is set by VOUT = 1 V·(R3+R4)/R4 with VFB regulated to **1.00 V**. R17 = 10 kΩ bottom (datasheet-style divider current ~1 mA at 12 V keeps it stiff against FB bias yet low power); 12 V ← Rtop = 110 k; 24 V ← Rtop = 110 k + 120 k = 230 k. J1 shunts R16 so a **missing jumper defaults to 12 V** instead of disconnecting FB (runaway protection — a design-safety choice, not a datasheet value). | **p. 23** (FB divider equation VOUT = 1 V·(R3+R4)/R4; FB also sets PGOOD/short/OV thresholds); **p. 10** (FB pin function: regulates VFB to 1.00 V; short <0.25 V, OV >1.1 V thresholds the jumper scheme must respect) |
-
-## 20. Analog support blocks (datasheet hooks only)
-
-These are custom circuits the LT8390 datasheet does not dictate; only the pins they touch are informed by it. Values derive from the system design (BuckBoostTopology §4.4/§4.5) and the TL431/BC817/BZX84 datasheets.
-
-| Part # | Why this value was chosen | LT8390 datasheet page (hook) |
-|---|---|---|
-| Q10, R27 (1 kΩ) — latch shutdown pull-down | Q10 must pull EN/UVLO below the **0.3 V hard-off threshold** (not just the 1.220 V falling threshold) for a guaranteed <2 µA shutdown; Figure 12 shows this exact NMOS-shutdown topology. | **p. 9** ("force below 0.3 V to shut down"); **p. 21** (Figure 12 NMOS grounds EN/UVLO for shutdown) |
-| U3 (TL431), TH1, D3, R20 (2.2 k), R21 (1.33 k), R22 (4.7 k) — over-temp sense/latch | Zener-fed divider so the ~85 °C trip is independent of the 11–36 V battery rail; R21 sets the trip point (R_NTC ≈ 1.39 k at 85 °C); R22 sized to keep the TL431 above its 1 mA minimum cathode current at 11 V. TL431 SOT-23 pinouts differ (TL431 vs TL432) — verify the part (BuckBoostTopology §4.4). | **p. 22** (CTRL-with-thermistor overtemperature trick — the concept this latch replaces with a hard shutdown); own datasheets: TI SLVS543 (TL431) |
-| Q7–Q9, R23–R26, D4, R29 — discrete SCR latch + indicator | Cross-coupled PNP/NPN latch fed from VOUT holds after INTVCC dies; LED hangs off SCR_A (a load cannot false-trigger the latch). No LT8390 content; BC807/BC817 datasheets only. | — (none; EN/UVLO hook as per Q10 row) |
-| R18 (4.7 k), R19 (6.8 k), D1, D2 — panel LEDs | Indicator brightness vs dissipation at 36 V: 6.8 k keeps R19/R29 ≤0.17 W in a 1206 (BuckBoostTopology §4.5 power audit). Green on OutPos, red A on output fault (PGOOD). | **p. 18** (PGOOD as the fault source — see group 18); no LT8390 pages for LED values |
+**Primary local datasheets:**
+- `Datasheets/LTC4417.pdf` (Rev. F, 32 pp.)
+- `Datasheets/LTC8390.pdf` (Rev. F, 30 pp.)
+- `Datasheets/agentDownload/NVMFS5113PLT1G.pdf` (onsemi Rev. 4)
+- `Datasheets/agentDownload/CSD18540Q5B.pdf` (TI SLPS488B)
+- `Datasheets/agentDownload/TPS54360B.pdf` (TI SNVSB93)
+- `Datasheets/agentDownload/TPS7A16.pdf` (TI SBVS171F)
+- `Datasheets/agentDownload/LM393.pdf` (TI)
+- `Datasheets/agentDownload/TL431.pdf` (TI)
+- `Datasheets/agentDownload/SMBJ_Series.pdf` (Bourns)
+- Coilcraft `XAL1010-682MED` specs verified from Coilcraft/LCSC catalog (`6.8 µH ±20%`, `8.1 mΩ typ / 8.9 mΩ max DCR`, `21.8 A Isat`, `14.0 A / 18.5 A Irms`, `11.3 × 10 × 10 mm`).
 
 ---
 
-## Quick page index (Rev. F, 30-page edition)
+## 1. Input Stage & `LTC4417` Priority Selector
 
-| Page | Content |
-|---|---|
-| 1 | Features, description, 12 V/4 A 48 W typical application |
-| 2 | Abs max, pin configuration (FE), θJA |
-| 3–5 | Electrical Characteristics (incl. EN/UVLO 1.220 V, SS 12.5 µA, INTVCC 4.85–5.15 V, RT = 226 k → 200 kHz) |
-| 6–8 | Typical performance characteristics |
-| 9–10 | **Pin Functions** (VIN/VOUT 1 µF, VREF 0.47 µF, INTVCC 4.7 µF, SS fault modes 499 k, CTRL ≥1.35 V, PGOOD ±10 %, ISMON 10×+0.25 V, LOADEN tie-off, SYNC/SPRD→INTVCC) |
-| 11–16 | Block diagram, Operation (regions, UP/PRE/TRY states) |
-| 17 | **RT selection + Table 1 + Spread Spectrum Frequency Modulation** |
-| 18 | **Inductor Selection** (ΔIL, LBUCK/LBOOST, 50 mV thresholds, slope comp) |
-| 19 | **RSENSE equations + 20–30 % margin + Power MOSFET Selection** |
-| 20 | **Schottky DB/DD Selection + CIN and COUT Selection + input IRMS formula** |
-| 21 | **INTVCC Regulator (TJ check) + bootstrap caps + UVLO programming (Fig. 12) + RIS current limit** |
-| 22 | **CTRL modes (100 mV/RIS) + RIS placement + RF/CF filter (Fig. 13a/14a/14b)** |
-| 23 | **ISMON + PGOOD + FB divider VOUT = 1 V·(R3+R4)/R4 + soft-start** |
-| 24 | **CSS 5–10× CVC rule + fault modes + efficiency (CIN/COUT low ESR)** |
-| 25 | **PCB layout checklist** (ground plane, extra INTVCC 1 µF, LSP–LSN filter cap, VC net, DB/DD placement) |
-| 26–27 | **Typical Applications** — 12 V/4 A (p. 26) and 300 W 12 V/25 A (p. 27: 365 k/56.2 k UVLO, 15 k/15 nF comp, 2 mΩ sense) |
-| 28–30 | Package drawings, related parts |
+| Component | Calculation / Selection Rationale | Datasheet Reference |
+|---|---|---|
+| **U2** (`LTC4417IGN#TRPBF`) | Fixed pin-assigned priority (`V1` = `IN2` > `V2` = `IN1`), 2.5–36 V operating range, −42 V reverse-battery rating, break-before-make non-overlap switching, 256 ms validation timer, and fast `EN` shut-off (`0.7 µs` typ / `1.4 µs` max vs. `50–100 µs` on `SHDN`). SSOP-24 chosen over QFN for reliable self-assembly. | `LTC4417.pdf` pp. 1–4, 10, 20 |
+| **F1, F2** (`0451015.MRL`, 15 A 65 V 2410) | Per operating envelope (150 W cont / 190 W peak on 24–32 V batteries → 6–9 A input; lower/burst duty on 14.4 V batteries), a 15 A 65 V DC ceramic SMD fuse clears short circuits cleanly while staying within ~75–80% continuous derating (≤ 11–12 A cont). Compact 2410 footprint; replaceability not required. | Client Item 7; Littelfuse NANO² 451 |
+| **D_TVS1, D_TVS2** (`SMBJ33CA`) | Bidirectional 600 W TVS required for −32 V reverse-polarity compatibility (`V_RWM = 33.0 V` > 32 V max operating, `V_BR = 36.7–40.6 V`, `V_C = 53.3 V @ 11.3 A`). Downstream 60 V FETs, `LT8390` (60 V), `TPS54360B` (65 V), and `TPS7A1650` (60 V) all survive 53.3 V directly. | `LTC4417.pdf` pp. 15, 17; `SMBJ_Series.pdf` |
+| **LTC4417 Pin Clamps** (`100 Ω` + `BZT52C39`) | `LTC4417` `V1`, `V2`, `VOUT`, `VS1`, `VS2` pins have a **42 V absolute maximum** (< `SMBJ33CA`'s 53.3 V peak clamp). Because `V1`, `V2`, and `VOUT` draw ≤ 72 µA, a `100 Ω` series resistor drops only ~7 mV (< 120 mV `V_REV` threshold) while limiting 53.3 V surge current into `39 V` Zeners to ~143 mA. **Anti-series pairs** on `V1`/`V2` block −32 V reverse polarity without forward-biasing; a single `BZT52C39` + `10 nF` cap suffices on `VOUT` (`LTC4417` Fig. 10). *(Note: `VS1`/`VS2` tie directly to the FET common sources for gate drive and rely on `C_VS` + `VBUS` bulk capacitance to attenuate brief inductive spikes.)* | `LTC4417.pdf` pp. 2, 3, 18 (Fig. 10) |
+| **Q1A/B, Q2A/B** (`NVMFS5113PLT1G`) | Drop-in DFN5 (5×6 mm) replacement for discontinued `NVMFS5A160PLZT1G`. −60 V BVDSS, `10.5 mΩ typ / 14 mΩ max @ −10 V`, `16 mΩ typ / 22 mΩ max @ −4.5 V` (~18 mΩ hot @ `LTC4417`'s −6 V gate clamp), `IDM = −415 A`, `EAS = 315 mJ`. At 6.7 A (150 W @ 24 V), two series FETs dissipate `6.7² × 0.036 = 1.62 W` (`0.81 W`/FET); at 9 A (120 W @ 14.4 V), `2.9 W` (`1.45 W`/FET). | `NVMFS5113PLT1G.pdf` pp. 1–2; `LTC4417.pdf` p. 14 |
+| **Slow-Start Gate Network** (`1 kΩ`, `10 nF`, `BAT54`, `100 nF` `CVS`) | `C_SS = 10 nF` satisfies `C_SS ≥ 10 × C_RSS` (`10 × 319 pF = 3.2 nF`); `C_VS = 100 nF = 10 × C_SS`. `R_SS = 1.0 kΩ` slew-limits turn-on inrush when switching from a lower-voltage to higher-voltage battery; `BAT54` (anode to `G1/G2`, cathode to FET gates) bypasses `1 kΩ` during turn-off so OVP still disconnects in ~1 µs. | `LTC4417.pdf` pp. 16–17 (Fig. 8, Eq. 14–16) |
+| **UVLO / OV / HYS Dividers** (`140 kΩ`, `2.21 MΩ`, `191 kΩ`, `66.5 kΩ`) | Internal 3% hysteresis gives only 0.38 V at 12.5 V, so external `R_HYS = 140 kΩ` sets `I_OVUV(HYS) = 63 mV / 140 kΩ = 450 nA` (within `50–500 nA`). Separate UV string (`2.21 MΩ / 191 kΩ`) gives `V_UV(fall) = 1.00 × 2401/191 = 12.57 V`, `HYST = 450 nA × 2.21 MΩ = 0.995 V` → `V_UV(rise) = 13.56 V`. Separate OV string (`2.21 MΩ / 66.5 kΩ`) gives `V_OV(rise) = 34.23 V`, `V_OV(fall) = 33.24 V` (above 32 V max battery, below 36 V IC operating ceiling). Pin voltages stay ≤ 4.24 V even at 53.3 V TVS clamp (< 6 V abs max). | `LTC4417.pdf` pp. 4, 12 (Fig. 3, Eq. 1–3) |
+| **VBUS Bulk Caps** (`100 µF 50 V` hybrid polymer + `6 × 10 µF 50 V 1210`) | Kept deliberately lean (~127 µF effective at 32 V, vs. ~264 µF effective on `VCAM` at 12 V) so stored energy downstream of the selector cannot spike a 12 V camera after OVP opens `EN` ([ADR-0001](./docs/adr/0001-tracking-latching-ovp-via-selector-en.md)). Replaces the hazardous `2200 µF` polarized electrolytics previously placed ahead of the reverse-polarity FETs. | `LTC4417.pdf` p. 15 (Eq. 13–14); `LTC8390.pdf` p. 20 |
+
+---
+
+## 2. Main Buck-Boost Stage (`LT8390`, `VCAM`)
+
+| Component | Calculation / Selection Rationale | Datasheet Reference |
+|---|---|---|
+| **U1** (`LT8390EFE#PBF`) | 4–60 V synchronous 4-switch buck-boost controller; seamless buck/buck-boost/boost transitions across 12.5–32 V in and 12/24 V out; ±1.5% VOUT accuracy; 100 mV output CC limit; ±15% spread spectrum; latch-off short protection; TSSOP-28 exposed thermal pad. | `LTC8390.pdf` pp. 1–2, 9–10 |
+| **Q3–Q6** (`CSD18540Q5B`) | 60 V NexFET SON 5×6 mm (full margin for 32 V in + 24 V out + switch-node ringing, replacing the marginal 40 V `NCEP40T11G`). Logic-level: `2.6 mΩ typ / 3.3 mΩ max @ V_GS = 4.5 V`, and **`Q_g ≈ 20 nC @ 4.5 V`** (3× lower than `NCEP40T11G`'s 60 nC). Cuts `LT8390` `INTVCC` gate-drive current at 250 kHz to `4 × 20 nC × 250 kHz = 20 mA` → `P_INTVCC ≈ 0.64 W` at 32 V (vs. 1.6 W previously!). | `CSD18540Q5B.pdf` p. 1; `LTC8390.pdf` pp. 19, 21 |
+| **L1** (`XAL1010-682MED`, `6.8 µH`) | Shielded composite-core inductor: `DCR = 8.1 mΩ typ`, `I_sat = 21.8 A` (30% drop), `I_rms = 14.0 A (20 °C) / 18.5 A (40 °C)`, height `10.0 mm` (fits under 13.5 mm box ceiling with 1.6 mm PCB). At 250 kHz: buck ripple (`32 V → 12 V`) = `4.41 A`; boost ripple (`12.5 V → 24 V`) = `3.52 A`; slope-comp minimum `L > 10 × 24 V × 2 mΩ / 250 kHz = 1.92 µH` → **3.5× margin**. | `LTC8390.pdf` p. 18; Coilcraft `XAL1010` |
+| **R12** (`174 kΩ` 1% 0603) | Sets **`f_SW = 250 kHz`** (interpolated from Table 1: `200 kHz = 226 kΩ`, `300 kHz = 140 kΩ`). `SYNC/SPRD` tied to `INTVCC` for ±15% spread-spectrum EMI reduction. | `LTC8390.pdf` p. 17 (Table 1) |
+| **R5** (`2.0 mΩ` 3 W 2512) | Cycle-by-cycle peak inductor limit `I_PEAK = 50 mV / 2.0 mΩ = 25.0 A`. At worst boost corner (190 W @ 12.5 V in: `I_OUT = 7.92 A`, `ΔI_L = 3.52 A`), `R_SENSE(BOOST) = 2×50mV×12.5 / (2×7.92×24 + 3.52×12.5) = 2.95 mΩ` → `2.0 mΩ` provides **32% margin** (matching datasheet's 20–30% guideline). Dissipates only 0.20 W at 10 A. | `LTC8390.pdf` pp. 18–19, 25 |
+| **R11** (`10.0 mΩ` 3 W 2512) | Output constant-current limit (`CTRL = VREF ≥ 1.35 V` → 100 mV full scale): `I_LIM = 100 mV / 10.0 mΩ = 10.0 A`. Dissipates `1.00 W` at 10 A limit (`0.39 W` at 150 W / 24 V) — 33% of 3 W 2512 rating. | `LTC8390.pdf` pp. 21–23 |
+| **Output Caps** (`8 × 10 µF 50 V 1210` + `2 × 100 µF 35 V` hybrid polymer) | Worst boost output RMS ripple current (`14.4 V → 24 V`, `D = 0.40`): `I_COUT(rms) = I_OUT × √(D/(1−D)) = 5.1 A` @ 150 W (`6.5 A` @ 190 W). Eight `1210` X7R ceramics (`~0.5 mΩ` parallel ESR, ~45 µF effective @ 24 V) absorb ~75–85% of the 250 kHz ripple current, keeping the two `100 µF 35 V` Φ8×10 mm hybrid-polymer cans (~25 mΩ ESR each, ≥ 2 A RMS rated each) well inside their ripple-current rating and height ≤ 10 mm. | Client Item 3; `LTC8390.pdf` pp. 20, 24 |
+| **FB & Voltage Select** (`110 kΩ`, `10.0 kΩ`, `9.09 kΩ`, `JP1`, `BSS84`, `2N7002`) | `V_CAM = 1.00 V × (R_top + R_bot) / R_bot`. With `JP1` **OPEN** (fail-safe if broken), `Q_FB_24V` is OFF → `R_bot = 10.0 kΩ` → **12.00 V**. With `JP1` **SHORTED**, `Q_SEL_INV` (`BSS84`) drives `Q_FB_24V` (`2N7002`, `RDS(on) ≈ 2 Ω` ≪ 9.09 kΩ) ON → `R_bot = 4.762 kΩ` → **24.10 V**. | Client Item 12; `LTC8390.pdf` p. 23 |
+| **Control Passives** (`C9=100 nF`, `R10=499 kΩ`, `R13=15 kΩ`, `C25=15 nF`, `C10/C18=100 nF`, `C15=4.7 µF`, `C28=1 µF`, `R8=365 kΩ`, `R9=56.2 kΩ`) | Soft-start `t_SS = 1 V × 100 nF / 12.5 µA = 8 ms` (`C9 / C25 = 6.7×`, satisfies 5–10× rule). `R10 = 499 kΩ` selects latch-off on short. `R8/R9` sets secondary UVLO at ~10.2 V on / ~9.1 V off (below `LTC4417`'s 12.5 V floor). `C10/C18 = 100 nF` stores > 250× `CSD18540Q5B` 20 nC gate charge. `C15 + C28` follows datasheet INTVCC noise checklist. | `LTC8390.pdf` pp. 9–10, 21–25 |
+
+---
+
+## 3. Accessory Step-Down Stage (`TPS54360B`, `VACC`)
+
+| Component | Calculation / Selection Rationale | Datasheet Reference |
+|---|---|---|
+| **U3** (`TPS54360BDDAR`) | 4.5–60 V (65 V abs max), 3.5 A integrated-HS-FET buck in HSOIC-8 PowerPAD; integrated BOOT-recharge FET provides clean low-dropout tracking when `VBUS` drops below ~15 V on a 14.4 V battery; replaces the obsolete fixed-5 V `LM2596SX-5.0`. | `TPS54360B.pdf` pp. 1, 21–22, 28 |
+| **R_RT_ACC** (`243 kΩ` 1% 0603) | `R_T(kΩ) = 101756 / f_SW(kHz)^1.008` → `242.5 kΩ` for **`400 kHz`** (`243 kΩ` gives 399 kHz). Well below `f_SW(max_skip) = 3.4 MHz` at `32 V → 14.3 V` (`t_on(min) = 135 ns`) and cleanly separated from `LT8390`'s 250 kHz. | `TPS54360B.pdf` p. 23 (Eq. 25–27) |
+| **L2** (`FXL1050-220-M`, `22 µH`) | `L_O(min) = ((32 − 14.3) / (3.0 × 0.30)) × (14.3 / (32 × 400k)) = 22.0 µH`. Gives `I_RIPPLE = 0.90 A` (30%), `I_L(peak) = 3.45 A` < `5.3 A` `I_sat`, `I_rms = 3.01 A` < `5.5 A`, `DCR = 50 mΩ`, low 5.0 mm height. | `TPS54360B.pdf` p. 24 (Eq. 28–31) |
+| **D_ACC** (`SS56` / `B560C`, 60 V 5 A) | Matches TI's reference design (`B560C`, SMC). Worst-case conduction + AC loss at `32 V → 14.3 V`, `3 A` (`1−D = 0.55`): `P_D ≈ 0.55 × 3 A × 0.65 V + 0.1 W ≈ 1.2 W` (only ~0.35 W at typical 1 A accessory load). | `TPS54360B.pdf` p. 26 (Eq. 37) |
+| **Feedback** (`169 kΩ` / `10.0 kΩ` 1% 0603) | `V_OUT = 0.800 V × (1 + 169 / 10.0) = 14.32 V` (+0.14%). Divider current = `80 µA` (≫ 1 µA min). | `TPS54360B.pdf` p. 28 (Eq. 42) |
+| **Input / Output Caps & Comp** (`2× 10 µF` in; `3× 10 µF` + `100 µF 35 V` out; `39.2 kΩ` / `15 nF` / `22 pF`) | Input effective C ≈ 9 µF @ 32 V (≥ 3 µF min). Output effective C ≈ 120 µF → modulator pole `f_p = 278 Hz`; targeting `f_co = 12 kHz` yields `R_COMP = 38.5 kΩ` (`39.2 kΩ`), `C_COMP = 14.6 nF` (`15 nF`), `C_HF = 20.3 pF` (`22 pF`). Reuses the main board's `10 µF 50 V 1210` and `100 µF 35 V` SKUs. | `TPS54360B.pdf` pp. 24–29 (Eq. 32–36, 44–51) |
+| **D_TVS_ACC** (`SMBJ15A`) | Unidirectional 600 W TVS (`V_RWM = 15.0 V` > 14.32 V, `V_BR = 16.7–18.5 V`, `V_C = 24.4 V`) protecting 17 V-max accessories from inductive cable/hot-plug spikes. | Client Item 2; `SMBJ_Series.pdf` |
+
+---
+
+## 4. Protection Subsystem (`V_AUX5`, OVP, OTP, Indicators)
+
+| Component | Calculation / Selection Rationale | Datasheet Reference |
+|---|---|---|
+| **D_OR1, D_OR2** (`BAV21W`, 250 V SOD-123) | Powers `V_AUX5` from `IN1_FUSED` / `IN2_FUSED` ahead of the selector so the OVP latch stays powered after `VBUS` collapses to 0 V. 250 V rating easily blocks −32 V reverse polarity and 53.3 V TVS clamps. | [ADR-0001](./docs/adr/0001-tracking-latching-ovp-via-selector-en.md) |
+| **U_LDO** (`TPS7A1650DGNR`, 60 V → 5.0 V; alt `LM2936MX-5.0`) | Replaces the old 5.1 V zener + hot 1 W 2.2 kΩ resistor (0.43 W continuous loss, ±8 °C drift). 3–60 V operating input survives `SMBJ33CA` 53.3 V surges directly; 5 µA Iq; normal idle `V_AUX5` load (~3.5 mA for `TL431` + dividers + `LM2903`) dissipates only ~95 mW at 32 V (~0.35 W when an SCR + red LED is latched — well within HVSSOP-8 EP thermal rating). | `TPS7A16.pdf` pp. 1, 5–6 |
+| **U_REF** (`TL431AIDBZR`, 2.495 V ±1%) | Provides accurate OVP threshold independent of `V_AUX5` ±2% LDO tolerance. `R_REF = 1.5 kΩ` sets `I_K = 1.67 mA` (> 1 mA min). Verify SOT-23-3 pinout: 1=K, 2=REF, 3=A. | `TL431.pdf` Table 5-1 |
+| **U_CMP** (`LM2903DR` / `LM2903BIDR`, SOIC-8) | Dual open-collector comparator running on `V_AUX5 = 5.0 V`. Chosen over commercial `LM393DR` (0–70 °C) because `LM2903` is rated **−40 °C to +125 °C**, staying well in spec past the 85 °C board OTP trip point. Both comparator reference inputs (`2.495 V` and `2.50 V`) sit inside `V_IVR` (`0..3.0 V` at 5 V supply), guaranteeing valid output polarity even if the sensed input exceeds 3.0 V. Open-collector active-low outputs trigger each SCR latch PNP directly. | `LM393.pdf` pp. 3–4 (Table 4-1, §5.2) |
+| **OVP Divider** (`100 kΩ`, `21.5 kΩ`, `17.8 kΩ`, `100 pF`) | Independent of `LT8390.FB` (catches both shorted converter FETs and an open `R_FB_TOP`). Tracks `JP1` via `Q_OVP_24V` (`2N7002`): **14.10 V** (+17.5%) in 12 V mode; **28.12 V** (+17.2%) in 24 V mode — centered in client's 15–20% window. `100 pF` filters HF switching noise (`τ ≈ 1–2 µs`). | Client Item 1; Q13A |
+| **OTP Divider** (`NCP18XH103F03RB` 10 kΩ NTC + `1.43 kΩ` + `2× 10 kΩ` + `C_OTP_REF=100 nF`, `C_TH=10 nF`) | Ratiometric off `V_AUX5` (`V_IN− = V_AUX5/2`), canceling LDO tolerance completely. `NCP18XH103F03RB` (`B25/85 = 3434 K`) reaches `1.451 kΩ` at 85 °C → paired with `1.43 kΩ` trips at **~85.5 °C ±2 °C** (safe for the 3D-printed enclosure). Putting `100 nF` (`τ = 500 µs`) on `IN−` and `10 nF` (`τ = 12.5 µs`) on `IN+` guarantees `IN+` leads `IN−` by 40× on cold boot so the OTP latch never false-triggers at power-on. | Murata `NCP18XH103`; Q14 |
+| **SCR Latches & LEDs** (`BC807-40`, `BC817-40`, `680 Ω 0603`, `4.7 kΩ 1206`) | Two identical `V_AUX5`-powered 2-transistor SCR latches (`Q_OVP_P/N` and `Q_OTP_P/N`). Driving both red fault LEDs off 5.0 V (`680 Ω` → 4.4 mA, 13 mW) gives constant brightness over 12.5–32 V and eliminates hot 1206/2010 resistors; green output LED runs off `VCAM` via `4.7 kΩ 1206` (0.10 W @ 24 V). | Client Items 9–10 |
+
+---
+
+## 5. Thermal Budget & Silicone Thermal Gap Pad Verification
+
+| Operating Corner | Selector (2× PFET) | 4× `CSD18540Q5B` | `XAL1010-682` | `LT8390` IC | Shunts (`R5`/`R11`) | **Total Main Loss** |
+|---|---|---|---|---|---|---|
+| **24–28 V → 24 V @ 150 W cont (6.25 A)** | ~1.6 W | ~1.4 W | ~0.9 W | ~0.65 W | ~0.5 W | **~5.0 W** (~96.8% ideal / ~95.5–96.5% incl. trace/AC) |
+| **14.4 V → 12 V @ 120 W max (10 A)** | ~2.9 W | ~1.4 W | ~1.15 W | ~0.32 W | ~1.1 W | **~6.9 W** |
+| **Typical camera duty (2–4 A burst)** | < 0.4 W | < 0.4 W | < 0.3 W | ~0.4 W | < 0.15 W | **< 1.7 W** |
+| **Accessory `TPS54360B` (28 V → 14.3 V)** | — | — | — | — | — | **~0.8 W @ 1 A / ~3.5 W @ 3 A** |
+
+- **Thermal path significance:** Compared to the previous Amazon/AliExpress board (~15–25 W loss), this board reduces heat by **3×–4×**. Conducting the remaining 5–7 W out of the sealed 3D-printed box requires a **1.5–2.0 mm electrically insulating silicone thermal gap pad (3–6 W/m·K, ≥ 4 kV/mm)** between the solder-masked `B.Cu` FET drain copper and the enclosure's `30 × 60 mm` metal magnet (which clamps onto the metal Arriflex camera body). See [ADR-0003](./docs/adr/0003-bottom-thermal-gap-pad-over-magnet.md).

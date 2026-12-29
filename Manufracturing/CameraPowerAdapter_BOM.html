@@ -1,0 +1,442 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Camera Power Adapter — Interactive LCSC BOM</title>
+<style>
+  :root {
+    --bg: #f4f6f9;
+    --surface: #ffffff;
+    --surface-2: #f8fafc;
+    --border: #e2e8f0;
+    --text: #0f172a;
+    --muted: #64748b;
+    --accent: #2563eb;
+    --accent-soft: #eff6ff;
+    --green: #059669;
+    --green-soft: #ecfdf5;
+    --amber: #d97706;
+    --amber-soft: #fffbeb;
+    --red: #dc2626;
+    --red-soft: #fef2f2;
+    --shadow: 0 1px 3px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);
+  }
+  [data-theme="dark"] {
+    --bg: #0b1120;
+    --surface: #111827;
+    --surface-2: #1e293b;
+    --border: #334155;
+    --text: #f1f5f9;
+    --muted: #94a3b8;
+    --accent: #60a5fa;
+    --accent-soft: #172554;
+    --green: #34d399;
+    --green-soft: #064e3b;
+    --amber: #fbbf24;
+    --amber-soft: #451a03;
+    --red: #f87171;
+    --red-soft: #450a0a;
+    --shadow: 0 1px 3px rgba(0,0,0,0.4);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.45;
+  }
+  .container { max-width: 1480px; margin: 0 auto; padding: 24px 20px 60px; }
+  header {
+    display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start;
+    gap: 16px; margin-bottom: 20px;
+  }
+  h1 { margin: 0 0 6px; font-size: 1.65rem; letter-spacing: -0.02em; }
+  .subtitle { color: var(--muted); font-size: 0.92rem; margin: 0; }
+  .header-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+  button, .btn {
+    background: var(--surface); color: var(--text); border: 1px solid var(--border);
+    padding: 8px 13px; border-radius: 8px; font-size: 0.85rem; font-weight: 500;
+    cursor: pointer; transition: all 0.15s ease; box-shadow: var(--shadow);
+  }
+  button:hover { border-color: var(--accent); color: var(--accent); }
+  button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  button.primary:hover { opacity: 0.92; color: #fff; }
+  .kpis {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    gap: 14px; margin-bottom: 20px;
+  }
+  .kpi {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+    padding: 16px 18px; box-shadow: var(--shadow);
+  }
+  .kpi-label { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); margin-bottom: 6px; }
+  .kpi-val { font-size: 1.55rem; font-weight: 700; letter-spacing: -0.02em; }
+  .kpi-sub { font-size: 0.8rem; color: var(--muted); margin-top: 4px; }
+  .kpi.highlight { border-color: var(--accent); background: var(--accent-soft); }
+  .kpi.highlight .kpi-val { color: var(--accent); }
+  .alert-box {
+    background: var(--amber-soft); border: 1px solid rgba(217,119,6,0.35); border-left: 4px solid var(--amber);
+    border-radius: 10px; padding: 14px 18px; margin-bottom: 20px; font-size: 0.88rem;
+  }
+  .alert-box strong { color: var(--amber); }
+  .alert-box ul { margin: 6px 0 0; padding-left: 20px; }
+  .alert-box li { margin-bottom: 4px; }
+  .controls {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+    padding: 14px 16px; margin-bottom: 16px; box-shadow: var(--shadow);
+    display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between;
+  }
+  .search-wrap { flex: 1 1 280px; min-width: 220px; }
+  input[type="search"] {
+    width: 100%; padding: 9px 12px; border-radius: 8px; border: 1px solid var(--border);
+    background: var(--surface-2); color: var(--text); font-size: 0.9rem;
+  }
+  .pills { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .pill {
+    padding: 5px 10px; border-radius: 999px; font-size: 0.78rem; font-weight: 500;
+    border: 1px solid var(--border); background: var(--surface-2); color: var(--muted); cursor: pointer;
+  }
+  .pill.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .mult-group { display: flex; align-items: center; gap: 6px; font-size: 0.84rem; color: var(--muted); }
+  .table-card {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+    box-shadow: var(--shadow); overflow: hidden;
+  }
+  .table-scroll { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+  thead th {
+    position: sticky; top: 0; background: var(--surface-2); color: var(--muted);
+    font-weight: 600; text-align: left; padding: 11px 12px; border-bottom: 1px solid var(--border);
+    white-space: nowrap; font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.03em;
+  }
+  thead th.num, tbody td.num, tfoot td.num { text-align: right; font-variant-numeric: tabular-nums; }
+  tbody tr { border-bottom: 1px solid var(--border); transition: background 0.1s ease; }
+  tbody tr:hover { background: var(--surface-2); }
+  tbody tr.checked { opacity: 0.55; }
+  tbody tr.row-alert { background: var(--red-soft); }
+  tbody td { padding: 10px 12px; vertical-align: top; }
+  .refs {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.77rem; color: var(--muted); max-width: 240px; word-break: break-word;
+  }
+  .spec { font-weight: 600; }
+  .note { color: var(--muted); font-size: 0.79rem; margin-top: 2px; max-width: 360px; }
+  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.82rem; }
+  .badge {
+    display: inline-block; padding: 2px 7px; border-radius: 999px; font-size: 0.71rem;
+    font-weight: 600; white-space: nowrap;
+  }
+  .b-verified { background: var(--green-soft); color: var(--green); }
+  .b-search { background: var(--accent-soft); color: var(--accent); }
+  .b-review { background: var(--amber-soft); color: var(--amber); }
+  .b-alert { background: var(--red-soft); color: var(--red); }
+  .b-mech { background: var(--surface-2); color: var(--muted); border: 1px solid var(--border); }
+  a.lcsc-link {
+    color: var(--accent); text-decoration: none; font-weight: 600;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.82rem;
+    white-space: nowrap;
+  }
+  a.lcsc-link:hover { text-decoration: underline; }
+  tfoot td {
+    background: var(--surface-2); padding: 13px 12px; font-weight: 700;
+    border-top: 2px solid var(--border); font-size: 0.92rem;
+  }
+  .grid-2 {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
+    gap: 16px; margin-top: 22px;
+  }
+  .panel {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+    padding: 18px 20px; box-shadow: var(--shadow);
+  }
+  .panel h2 { margin: 0 0 12px; font-size: 1rem; }
+  .cat-bar { margin-bottom: 10px; }
+  .cat-bar-top { display: flex; justify-content: space-between; font-size: 0.83rem; margin-bottom: 4px; }
+  .bar-track { height: 8px; background: var(--surface-2); border-radius: 999px; overflow: hidden; }
+  .bar-fill { height: 100%; background: var(--accent); border-radius: 999px; }
+  @media print {
+    .controls, .header-actions, input[type="checkbox"] { display: none !important; }
+    body { background: #fff; color: #000; }
+    .table-card, .kpi, .panel, .alert-box { box-shadow: none; break-inside: avoid; }
+  }
+</style>
+</head>
+<body>
+<div class="container">
+  <header>
+    <div>
+      <h1>Camera Power Adapter — LCSC Bill of Materials</h1>
+      <p class="subtitle">
+        Extracted from live KiCad schematics (<code>CameraPowerAdapter.kicad_sch</code>, <code>priority-mux.kicad_sch</code>, <code>accessory_backup_pwr.kicad_sch</code> — saved 2026-12-29) · 4-layer, 55 × 80 mm, 2 oz ENIG
+      </p>
+    </div>
+    <div class="header-actions">
+      <button onclick="exportCSV()">Export CSV</button>
+      <button onclick="window.print()">Print / PDF</button>
+      <button onclick="toggleTheme()" id="themeBtn">Dark Mode</button>
+    </div>
+  </header>
+
+  <section class="kpis">
+    <div class="kpi highlight">
+      <div class="kpi-label">Total BOM Cost (<span id="kpiBoardLabel">1× Board</span>)</div>
+      <div class="kpi-val" id="kpiTotal">$83.47</div>
+      <div class="kpi-sub">LCSC electronics: <span id="kpiLcsc">$77.87</span> · Hardware/TPAD: <span id="kpiMech">$5.60</span></div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-label">Est. Total w/ Direct Coilcraft</div>
+      <div class="kpi-val" id="kpiAlt">$58.90</div>
+      <div class="kpi-sub">If <code>L201</code> sourced at ~$4.00 instead of LCSC $28.57</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-label">Active Components</div>
+      <div class="kpi-val">163 pcs</div>
+      <div class="kpi-sub">68 consolidated lines (+3 DNP, +4 M3 holes)</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-label">Sourcing Checklist</div>
+      <div class="kpi-val" id="kpiChecked">0 / 68</div>
+      <div class="kpi-sub">41 lines with verified LCSC C-numbers</div>
+    </div>
+  </section>
+
+  <div class="alert-box">
+    <strong>Sourcing & Engineering Notes (Read Before Ordering)</strong>
+    <ul>
+      <li><strong>L201 (<code>XAL1010-682MED</code>, <code>C3911637</code>) LCSC Markup:</strong> Listed at <strong>~$28.57 USD</strong> on LCSC vs. typical ~$3.50–$4.50 USD from Coilcraft direct, DigiKey, or Mouser. Sourcing <code>L201</code> externally saves <strong>~$24.57/board</strong>.</li>
+      <li><strong>D302 (<code>SMBJ15A</code>):</strong> The schematic notes <code>C669039</code>, which did not resolve to an SMBJ15A entry on LCSC. The link below opens LCSC's live search for <code>SMBJ15A</code> — select any in-stock 15 V unidirectional 600 W SMB TVS (e.g., BORN, TWGMC, Liown, ~$0.03–$0.06).</li>
+      <li><strong>U2 (<code>LTC4417IGN#TRPBF</code>, <code>C688509</code>) &amp; U1 (<code>LT8390EFE#PBF</code>, <code>C111660</code>):</strong> Verify live LCSC stock before checkout; prices shown are single-unit USD estimates (converted from RMB where needed).</li>
+      <li><strong>MOQ &amp; PCB Cost:</strong> Unit prices reflect LCSC component price breaks. Many <code>0603</code> passives have 50–100 pc MOQ when ordering loose cut-tape (still only ~$0.15–$0.30/line). PCB fabrication, stencil, shipping, and taxes are excluded.</li>
+      <li><strong>Mandatory Thermal Safety (<code>TPAD1</code>):</strong> Do <em>not</em> operate the board without the 1.5–2.0 mm, ≥ 4 kV/mm silicone thermal gap pad insulating the exposed <code>B.Cu</code> ENIG thermal islands from the metal magnet.</li>
+    </ul>
+  </div>
+
+  <div class="controls">
+    <div class="search-wrap">
+      <input type="search" id="searchInput" placeholder="Search ref (U1, R201), MPN, LCSC #, value, or note…" oninput="render()">
+    </div>
+    <div class="pills" id="catPills"></div>
+    <div class="mult-group">
+      <span>Boards:</span>
+      <button class="pill active" data-mult="1" onclick="setMult(1)">1×</button>
+      <button class="pill" data-mult="5" onclick="setMult(5)">5×</button>
+      <button class="pill" data-mult="10" onclick="setMult(10)">10×</button>
+    </div>
+  </div>
+
+  <div class="table-card">
+    <div class="table-scroll">
+      <table>
+        <thead>
+          <tr>
+            <th style="width:32px;"><input type="checkbox" id="toggleAll" title="Mark all visible" onchange="toggleAllVisible(this.checked)"></th>
+            <th>#</th>
+            <th>Category</th>
+            <th>Part / Value</th>
+            <th>Refs</th>
+            <th class="num">Qty</th>
+            <th>Footprint</th>
+            <th>MPN</th>
+            <th>LCSC Link</th>
+            <th>Status</th>
+            <th class="num">Unit ($)</th>
+            <th class="num">Ext. ($)</th>
+          </tr>
+        </thead>
+        <tbody id="bomBody"></tbody>
+        <tfoot>
+          <tr>
+            <td colspan="5">Filtered Total (<span id="footCount">0</span> lines)</td>
+            <td class="num" id="footQty">0</td>
+            <td colspan="5" style="text-align:right; color:var(--muted); font-weight:500;">USD estimate (excl. PCB, shipping, MOQ excess)</td>
+            <td class="num" id="footTotal">$0.00</td>
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+  </div>
+
+  <div class="grid-2">
+    <div class="panel">
+      <h2>Cost Breakdown by Category (1× Board)</h2>
+      <div id="catBreakdown"></div>
+    </div>
+    <div class="panel">
+      <h2>Do Not Populate (DNP) &amp; PCB-Only Items</h2>
+      <table>
+        <thead>
+          <tr><th>Refs</th><th class="num">Qty</th><th>Value / Part</th><th>Footprint</th></tr>
+        </thead>
+        <tbody>
+          <tr><td class="mono">C213</td><td class="num">1</td><td>DNP (optional)</td><td class="mono">C_0603_1608Metric</td></tr><tr><td class="mono">D204, D205</td><td class="num">2</td><td>SS56 (DNP) (SS56)</td><td class="mono">D_SMC</td></tr>
+          <tr><td class="mono">H301–H304</td><td class="num">4</td><td>MountingHole_M3 (mechanical hole, no part)</td><td class="mono">MountingHole_3.2mm_M3</td></tr>
+        </tbody>
+      </table>
+      <p class="note" style="margin-top:12px;">
+        All prices are indicative USD estimates from LCSC product pages checked 2026-12-29. Click any LCSC link to confirm live stock, MOQ, and current checkout price.
+      </p>
+    </div>
+  </div>
+</div>
+
+<script>
+const BOM = [{"category": "ICs", "spec": "LTC4417IGN#TRPBF", "mpn": "LTC4417IGN#TRPBF", "lcsc": "C688509", "unit_usd": 11.45, "price_src": "est. 1+ tier", "status": "verified", "note": "Dual-input prioritized PowerPath selector (IN2 > IN1, UV/OV). Check stock for IGN vs CGN/TRPBF (alt: C5668974)", "footprint": "SSOP-24_3.9x8.7mm_P0.635mm", "refs": ["U2"], "id": 1, "qty": 1, "ext_usd": 11.45, "url": "https://www.lcsc.com/product-detail/C688509.html", "is_direct_lcsc": true}, {"category": "ICs", "spec": "LT8390EFE#PBF", "mpn": "LT8390EFE#PBF", "lcsc": "C111660", "unit_usd": 7.8, "price_src": "est. ¥55.50 CNY", "status": "verified", "note": "Main 60 V 4-switch synchronous buck-boost controller (VCAM, 250 kHz)", "footprint": "TSSOP-28-1EP_4.4x9.7mm_P0.65mm_EP2.74x4.75mm", "refs": ["U1"], "id": 2, "qty": 1, "ext_usd": 7.8, "url": "https://www.lcsc.com/product-detail/C111660.html", "is_direct_lcsc": true}, {"category": "ICs", "spec": "TPS7A1650DGNR", "mpn": "TPS7A1650DGNR", "lcsc": "C468238", "unit_usd": 3.98, "price_src": "LCSC 1+", "status": "verified", "note": "60 V micropower 5.0 V LDO (V_AUX5 for OVP/OTP/LEDs). Alt: LM2936MX-5.0 (C130419)", "footprint": "Texas_DGN0008B_VSSOP-8-1EP_3x3mm_P0.65mm_EP2x3mm_Mask1.88x1.98mm", "refs": ["U201"], "id": 3, "qty": 1, "ext_usd": 3.98, "url": "https://www.lcsc.com/product-detail/C468238.html", "is_direct_lcsc": true}, {"category": "ICs", "spec": "TPS54360BDDAR", "mpn": "TPS54360BDDAR", "lcsc": "C524806", "unit_usd": 0.74, "price_src": "LCSC 1+", "status": "verified", "note": "Accessory 60 V 3.5 A buck regulator (VACC = 14.3 V, 400 kHz)", "footprint": "Texas_HSOP-8-1EP_3.9x4.9mm_P1.27mm", "refs": ["U3"], "id": 4, "qty": 1, "ext_usd": 0.74, "url": "https://www.lcsc.com/product-detail/C524806.html", "is_direct_lcsc": true}, {"category": "ICs", "spec": "TL431AIDBZR", "mpn": "TL431AIDBZR", "lcsc": "C166127", "unit_usd": 0.09, "price_src": "LCSC 5+", "status": "verified", "note": "2.495 V ±1% reference (Pin 1=K, 2=REF, 3=A — do NOT sub TL432)", "footprint": "SOT-23", "refs": ["U203"], "id": 5, "qty": 1, "ext_usd": 0.09, "url": "https://www.lcsc.com/product-detail/C166127.html", "is_direct_lcsc": true}, {"category": "ICs", "spec": "LM2903DR", "mpn": "LM2903DR", "lcsc": "C5214192", "unit_usd": 0.06, "price_src": "LCSC 1+", "status": "verified", "note": "Dual open-collector comparator (−40 to +125 °C) for OVP & OTP", "footprint": "SOIC-8_3.9x4.9mm_P1.27mm", "refs": ["U202"], "id": 6, "qty": 1, "ext_usd": 0.06, "url": "https://www.lcsc.com/product-detail/C5214192.html", "is_direct_lcsc": true}, {"category": "Transistors & MOSFETs", "spec": "CSD18540Q5B", "mpn": "CSD18540Q5B", "lcsc": "C86513", "unit_usd": 3.0, "price_src": "LCSC 1+", "status": "verified", "note": "60 V N-ch logic-level buck-boost FETs (2.6 mΩ @ 4.5 V)", "footprint": "TDSON-8-1", "refs": ["Q201", "Q202", "Q203", "Q204"], "id": 7, "qty": 4, "ext_usd": 12.0, "url": "https://www.lcsc.com/product-detail/C86513.html", "is_direct_lcsc": true}, {"category": "Transistors & MOSFETs", "spec": "NVMFS5113PLT1G", "mpn": "NVMFS5113PLT1G", "lcsc": "C604582", "unit_usd": 1.41, "price_src": "LCSC 1+", "status": "verified", "note": "−60 V P-ch back-to-back selector FETs (DFN5 5×6)", "footprint": "ONSemi_SO-8FL_488AA", "refs": ["Q101", "Q102", "Q103", "Q104"], "id": 8, "qty": 4, "ext_usd": 5.64, "url": "https://www.lcsc.com/product-detail/C604582.html", "is_direct_lcsc": true}, {"category": "Transistors & MOSFETs", "spec": "BC817-40", "mpn": "BC817-40", "lcsc": "C713676", "unit_usd": 0.014, "price_src": "LCSC 1+", "status": "verified", "note": "NPN halves of OVP/OTP latches, EN/UVLO pull-downs, LED & PGOOD drivers", "footprint": "SOT-23", "refs": ["Q209", "Q210", "Q211", "Q213", "Q214", "Q215", "Q216"], "id": 9, "qty": 7, "ext_usd": 0.098, "url": "https://www.lcsc.com/product-detail/C713676.html", "is_direct_lcsc": true}, {"category": "Transistors & MOSFETs", "spec": "BC807-40", "mpn": "BC807-40", "lcsc": "C713674", "unit_usd": 0.023, "price_src": "LCSC 1+", "status": "verified", "note": "PNP halves of OVP & OTP discrete 2-transistor SCR latches", "footprint": "SOT-23", "refs": ["Q208", "Q212"], "id": 10, "qty": 2, "ext_usd": 0.046, "url": "https://www.lcsc.com/product-detail/C713674.html", "is_direct_lcsc": true}, {"category": "Transistors & MOSFETs", "spec": "2N7002", "mpn": "2N7002,215", "lcsc": "C65189", "unit_usd": 0.016, "price_src": "LCSC 50+", "status": "verified", "note": "N-ch low-side switches for 24 V FB and OVP divider legs", "footprint": "SOT-23", "refs": ["Q206", "Q207"], "id": 11, "qty": 2, "ext_usd": 0.032, "url": "https://www.lcsc.com/product-detail/C65189.html", "is_direct_lcsc": true}, {"category": "Transistors & MOSFETs", "spec": "BSS84", "mpn": "BSS84", "lcsc": "C114481", "unit_usd": 0.021, "price_src": "LCSC 50+", "status": "verified", "note": "P-ch inverter for fail-safe JP201 voltage-select (open=12V, short=24V)", "footprint": "SOT-23", "refs": ["Q205"], "id": 12, "qty": 1, "ext_usd": 0.021, "url": "https://www.lcsc.com/product-detail/C114481.html", "is_direct_lcsc": true}, {"category": "Protection, Diodes & LEDs", "spec": "15 A, 65 V 2410 Fuse", "mpn": "0451015.MRL", "lcsc": "C44480", "unit_usd": 0.23, "price_src": "LCSC 5+", "status": "verified", "note": "Littelfuse NANO² very-fast SMD fuses on IN1 & IN2", "footprint": "Fuse_Littelfuse-NANO2-451_453", "refs": ["F101", "F102"], "id": 13, "qty": 2, "ext_usd": 0.46, "url": "https://www.lcsc.com/product-detail/C44480.html", "is_direct_lcsc": true}, {"category": "Protection, Diodes & LEDs", "spec": "SMBJ33CA", "mpn": "SMBJ33CA", "lcsc": "C83325", "unit_usd": 0.15, "price_src": "LCSC 1+", "status": "verified", "note": "33 V bidirectional 600 W TVS on IN1_FUSED & IN2_FUSED", "footprint": "D_SMB", "refs": ["D101", "D102"], "id": 14, "qty": 2, "ext_usd": 0.3, "url": "https://www.lcsc.com/product-detail/C83325.html", "is_direct_lcsc": true}, {"category": "Protection, Diodes & LEDs", "spec": "BZT52C39", "mpn": "BZT52C39", "lcsc": "C2111", "unit_usd": 0.02, "price_src": "est. LCSC 1+", "status": "verified", "note": "39 V 500 mW Zener clamps on LTC4417 V1/V2/VOUT pins", "footprint": "D_SOD-123", "refs": ["D105", "D106", "D107", "D108", "D109"], "id": 15, "qty": 5, "ext_usd": 0.1, "url": "https://www.lcsc.com/product-detail/C2111.html", "is_direct_lcsc": true}, {"category": "Protection, Diodes & LEDs", "spec": "SS56", "mpn": "SS56", "lcsc": "C5155171", "unit_usd": 0.075, "price_src": "LCSC 1+", "status": "verified", "note": "60 V, 5 A Schottky catch diode for TPS54360B (VACC)", "footprint": "D_SMC", "refs": ["D301"], "id": 16, "qty": 1, "ext_usd": 0.075, "url": "https://www.lcsc.com/product-detail/C5155171.html", "is_direct_lcsc": true}, {"category": "Protection, Diodes & LEDs", "spec": "SMBJ15A", "mpn": "SMBJ15A", "lcsc": "", "unit_usd": 0.04, "price_src": "est. LCSC 1+", "status": "review", "note": "15 V unidirectional 600 W TVS on VACC. Note: schematic had C669039 (not matched on LCSC) — pick in-stock BORN/TWGMC/Liown SMBJ15A", "footprint": "D_SMB", "refs": ["D302"], "id": 17, "qty": 1, "ext_usd": 0.04, "url": "https://www.lcsc.com/search?q=SMBJ15A", "is_direct_lcsc": false}, {"category": "Protection, Diodes & LEDs", "spec": "BAT54", "mpn": "BAT54,215", "lcsc": "C85084", "unit_usd": 0.018, "price_src": "LCSC 50+", "status": "verified", "note": "30 V Schottky fast turn-off bypass across LTC4417 1 kΩ gate resistors", "footprint": "SOT-23", "refs": ["D103", "D104"], "id": 18, "qty": 2, "ext_usd": 0.036, "url": "https://www.lcsc.com/product-detail/C85084.html", "is_direct_lcsc": true}, {"category": "Protection, Diodes & LEDs", "spec": "BAV21W", "mpn": "BAV21W", "lcsc": "C191022", "unit_usd": 0.012, "price_src": "LCSC 1+", "status": "verified", "note": "250 V, 200 mA input diode-OR feeding V_AUX5 LDO", "footprint": "D_SOD-123", "refs": ["D201", "D202"], "id": 19, "qty": 2, "ext_usd": 0.024, "url": "https://www.lcsc.com/product-detail/C191022.html", "is_direct_lcsc": true}, {"category": "Protection, Diodes & LEDs", "spec": "Green LED (0805)", "mpn": "KT-0805G", "lcsc": "C2297", "unit_usd": 0.016, "price_src": "LCSC 50+", "status": "verified", "note": "VCAM output-present indicator (emerald green, 0805)", "footprint": "LED_0805_2012Metric", "refs": ["D203"], "id": 20, "qty": 1, "ext_usd": 0.016, "url": "https://www.lcsc.com/product-detail/C2297.html", "is_direct_lcsc": true}, {"category": "Protection, Diodes & LEDs", "spec": "Red LED (0805) — Fault", "mpn": "KT-0805R", "lcsc": "C2295", "unit_usd": 0.011, "price_src": "est. LCSC 1+", "status": "verified", "note": "Converter / OVP fault indicator (red, 0805)", "footprint": "LED_0805_2012Metric", "refs": ["D206"], "id": 21, "qty": 1, "ext_usd": 0.011, "url": "https://www.lcsc.com/product-detail/C2295.html", "is_direct_lcsc": true}, {"category": "Protection, Diodes & LEDs", "spec": "Red LED (0805) — OTP", "mpn": "KT-0805R", "lcsc": "C2295", "unit_usd": 0.011, "price_src": "est. LCSC 1+", "status": "verified", "note": "Over-temperature latch indicator (red, 0805)", "footprint": "LED_0805_2012Metric", "refs": ["D207"], "id": 22, "qty": 1, "ext_usd": 0.011, "url": "https://www.lcsc.com/product-detail/C2295.html", "is_direct_lcsc": true}, {"category": "Magnetics & Sensor", "spec": "6.8 µH Power Inductor", "mpn": "XAL1010-682MED", "lcsc": "C3911637", "unit_usd": 28.57, "price_src": "LCSC 1+", "status": "alert", "note": "Main buck-boost inductor (21.8 A Isat, 8.1 mΩ). ⚠️ Heavily marked up on LCSC (~$28.57 vs ~$3.50–$4.50 at DigiKey/Mouser/Coilcraft direct!)", "footprint": "L_Coilcraft_XAL1010-XXX", "refs": ["L201"], "id": 23, "qty": 1, "ext_usd": 28.57, "url": "https://www.lcsc.com/product-detail/C3911637.html", "is_direct_lcsc": true}, {"category": "Magnetics & Sensor", "spec": "22 µH Power Inductor", "mpn": "FXL1050-220-M", "lcsc": "C5359266", "unit_usd": 0.51, "price_src": "LCSC 5+", "status": "verified", "note": "Accessory buck inductor (5.5 A Irms, 5.3 A Isat, 50 mΩ DCR)", "footprint": "L_Changjiang_FXL1050", "refs": ["L301"], "id": 24, "qty": 1, "ext_usd": 0.51, "url": "https://www.lcsc.com/product-detail/C5359266.html", "is_direct_lcsc": true}, {"category": "Magnetics & Sensor", "spec": "10 kΩ ±1% NTC Thermistor", "mpn": "NCP18XH103F03RB", "lcsc": "C13564", "unit_usd": 0.037, "price_src": "LCSC 10+", "status": "verified", "note": "Murata 0603 NTC (B25/85=3434K), ~85.5 °C OTP trip", "footprint": "R_0603_1608Metric", "refs": ["TH201"], "id": 25, "qty": 1, "ext_usd": 0.037, "url": "https://www.lcsc.com/product-detail/C13564.html", "is_direct_lcsc": true}, {"category": "Capacitors", "spec": "10 µF, 50 V, X7R, 1210", "mpn": "CL32B106KBJNNNE", "lcsc": "C138687", "unit_usd": 0.204, "price_src": "LCSC 1+", "status": "verified", "note": "Power ceramic MLCC (VBUS, VACC in/out, 8× VCAM out)", "footprint": "C_1210_3225Metric", "refs": ["C214", "C215", "C216", "C217", "C218", "C219", "C220", "C221", "C222", "C223", "C224", "C225", "C301", "C302", "C306", "C307", "C308"], "id": 26, "qty": 17, "ext_usd": 3.468, "url": "https://www.lcsc.com/product-detail/C138687.html", "is_direct_lcsc": true}, {"category": "Capacitors", "spec": "100 µF, 35 V Hybrid-Polymer", "mpn": "GAM35V100M8X10", "lcsc": "C53446710", "unit_usd": 0.31, "price_src": "LCSC 1+", "status": "verified", "note": "SMD Φ8×10 mm can (2× VCAM out + 1× VACC out). Alt: Panasonic EEH-ZA1V101P", "footprint": "CP_Elec_8x10", "refs": ["C226", "C227", "C309"], "id": 27, "qty": 3, "ext_usd": 0.9299999999999999, "url": "https://www.lcsc.com/product-detail/C53446710.html", "is_direct_lcsc": true}, {"category": "Capacitors", "spec": "100 µF, 50 V Hybrid-Polymer", "mpn": "EEH-ZA1H101P", "lcsc": "C109086", "unit_usd": 0.81, "price_src": "LCSC 1+", "status": "verified", "note": "Lean VBUS hold-up bulk cap (Φ10×10.5 mm). Alt: C2161609", "footprint": "CP_Elec_10x10.5", "refs": ["C108"], "id": 28, "qty": 1, "ext_usd": 0.81, "url": "https://www.lcsc.com/product-detail/C109086.html", "is_direct_lcsc": true}, {"category": "Capacitors", "spec": "4.7 µF, 25 V, X7R, 0805", "mpn": "CL21B475KAFNNNE", "lcsc": "C98195", "unit_usd": 0.04, "price_src": "est. LCSC 10+", "status": "verified", "note": "LT8390 INTVCC bypass & TPS7A1650 V_AUX5 output cap", "footprint": "C_0805_2012Metric", "refs": ["C208", "C229"], "id": 29, "qty": 2, "ext_usd": 0.08, "url": "https://www.lcsc.com/product-detail/C98195.html", "is_direct_lcsc": true}, {"category": "Capacitors", "spec": "100 nF, 50 V, X7R, 0603", "mpn": "CC0603KRX7R9BB104", "lcsc": "C14663", "unit_usd": 0.004, "price_src": "LCSC 100+", "status": "verified", "note": "Standard decoupling/boot/SS/filter (alt Samsung CL10B104KB8NNNC / C1591)", "footprint": "C_0603_1608Metric", "refs": ["C101", "C102", "C103", "C104", "C201", "C202", "C203", "C204", "C206", "C207", "C230", "C232", "C303"], "id": 30, "qty": 13, "ext_usd": 0.052000000000000005, "url": "https://www.lcsc.com/product-detail/C14663.html", "is_direct_lcsc": true}, {"category": "Capacitors", "spec": "1 µF, 50 V, X5R, 0603", "mpn": "CL10A105KB8NNNC", "lcsc": "C15849", "unit_usd": 0.015, "price_src": "est. LCSC 10+", "status": "verified", "note": "LT8390 VIN, VOUT, and local INTVCC bypasses", "footprint": "C_0603_1608Metric", "refs": ["C209", "C210", "C211"], "id": 31, "qty": 3, "ext_usd": 0.045, "url": "https://www.lcsc.com/product-detail/C15849.html", "is_direct_lcsc": true}, {"category": "Capacitors", "spec": "10 nF, 50 V, X7R, 0603", "mpn": "CL10B103KB8NNNC", "lcsc": "C57112", "unit_usd": 0.005, "price_src": "est. LCSC 100+", "status": "verified", "note": "Slow-start gate, VOUT RC filter, NTC filter, OTP SCR noise filter", "footprint": "C_0603_1608Metric", "refs": ["C105", "C106", "C107", "C233", "C234"], "id": 32, "qty": 5, "ext_usd": 0.025, "url": "https://www.lcsc.com/product-detail/C57112.html", "is_direct_lcsc": true}, {"category": "Capacitors", "spec": "1 µF, 50 V, X7R, 0805", "mpn": "CL21B105KBFNNNE", "lcsc": "C28323", "unit_usd": 0.02, "price_src": "est. LCSC 10+", "status": "verified", "note": "TPS7A1650 V_OR input bypass", "footprint": "C_0805_2012Metric", "refs": ["C228"], "id": 33, "qty": 1, "ext_usd": 0.02, "url": "https://www.lcsc.com/product-detail/C28323.html", "is_direct_lcsc": true}, {"category": "Capacitors", "spec": "15 nF, 50 V, X7R, 0603", "mpn": "15nF 50V X7R 0603", "lcsc": "", "unit_usd": 0.006, "price_src": "est. LCSC", "status": "search", "note": "LT8390 VC & TPS54360B COMP series zero caps", "footprint": "C_0603_1608Metric", "refs": ["C212", "C304"], "id": 34, "qty": 2, "ext_usd": 0.012, "url": "https://www.lcsc.com/search?q=15nF%2050V%20X7R%200603", "is_direct_lcsc": false}, {"category": "Capacitors", "spec": "470 nF, 25 V, X7R, 0603", "mpn": "470nF 25V X7R 0603", "lcsc": "", "unit_usd": 0.01, "price_src": "est. LCSC", "status": "search", "note": "LT8390 VREF bypass (any standard X7R 0603)", "footprint": "C_0603_1608Metric", "refs": ["C205"], "id": 35, "qty": 1, "ext_usd": 0.01, "url": "https://www.lcsc.com/search?q=470nF%2025V%20X7R%200603", "is_direct_lcsc": false}, {"category": "Capacitors", "spec": "100 pF, 50 V, C0G, 0603", "mpn": "100pF 50V C0G 0603", "lcsc": "", "unit_usd": 0.006, "price_src": "est. LCSC", "status": "search", "note": "OVP divider HF noise filter (~1–2 µs)", "footprint": "C_0603_1608Metric", "refs": ["C231"], "id": 36, "qty": 1, "ext_usd": 0.006, "url": "https://www.lcsc.com/search?q=100pF%2050V%20C0G%200603", "is_direct_lcsc": false}, {"category": "Capacitors", "spec": "22 pF, 50 V, C0G, 0603", "mpn": "22pF 50V C0G 0603", "lcsc": "", "unit_usd": 0.006, "price_src": "est. LCSC", "status": "search", "note": "TPS54360B COMP HF pole cap", "footprint": "C_0603_1608Metric", "refs": ["C305"], "id": 37, "qty": 1, "ext_usd": 0.006, "url": "https://www.lcsc.com/search?q=22pF%2050V%20C0G%200603", "is_direct_lcsc": false}, {"category": "Resistors", "spec": "10.0 mΩ, 1%, 3 W, 2512", "mpn": "HoLLR2512-3W-10mR-1%", "lcsc": "C5123646", "unit_usd": 0.073, "price_src": "LCSC 1+", "status": "verified", "note": "LT8390 output CC limit shunt (10.0 A limit)", "footprint": "R_2512_6332Metric", "refs": ["R202"], "id": 38, "qty": 1, "ext_usd": 0.073, "url": "https://www.lcsc.com/product-detail/C5123646.html", "is_direct_lcsc": true}, {"category": "Resistors", "spec": "2.0 mΩ, 1%, 3 W, 2512", "mpn": "HoLLR2512-3W-2mR-1%", "lcsc": "C2994640", "unit_usd": 0.069, "price_src": "LCSC 5+", "status": "verified", "note": "LT8390 inductor peak current sense (25 A peak limit)", "footprint": "R_2512_6332Metric", "refs": ["R201"], "id": 39, "qty": 1, "ext_usd": 0.069, "url": "https://www.lcsc.com/product-detail/C2994640.html", "is_direct_lcsc": true}, {"category": "Resistors", "spec": "10.0 kΩ, 1%, 0603", "mpn": "0603WAF1002T5E", "lcsc": "C25804", "unit_usd": 0.002, "price_src": "LCSC 100+", "status": "verified", "note": "FB bottoms, PGOOD pull-up, OTP V_AUX5/2 ref, SCR B-E bleeds", "footprint": "R_0603_1608Metric", "refs": ["R213", "R223", "R226", "R227", "R232", "R235", "R303"], "id": 40, "qty": 7, "ext_usd": 0.014, "url": "https://www.lcsc.com/product-detail/C25804.html", "is_direct_lcsc": true}, {"category": "Resistors", "spec": "4.7kΩ, 1%, 0603", "mpn": "4.7k 1% 0603", "lcsc": "", "unit_usd": 0.002, "price_src": "est. LCSC 100+", "status": "search", "note": "1% thick-film 0603 resistor (Yageo / Uni-Royal)", "footprint": "R_0603_1608Metric", "refs": ["R222", "R224", "R231", "R233", "R234", "R236", "R237"], "id": 41, "qty": 7, "ext_usd": 0.014, "url": "https://www.lcsc.com/search?q=4.7k%201%25%200603", "is_direct_lcsc": false}, {"category": "Resistors", "spec": "1.0 kΩ, 1%, 0603", "mpn": "RC0603FR-071KL", "lcsc": "C21190", "unit_usd": 0.002, "price_src": "est. LCSC 100+", "status": "verified", "note": "LTC4417 slow-start gate resistors + OVP/OTP SCR trigger & limit", "footprint": "R_0603_1608Metric", "refs": ["R101", "R102", "R219", "R221", "R228", "R230"], "id": 42, "qty": 6, "ext_usd": 0.012, "url": "https://www.lcsc.com/product-detail/C21190.html", "is_direct_lcsc": true}, {"category": "Resistors", "spec": "100 kΩ, 1%, 0603", "mpn": "RC0603FR-07100KL", "lcsc": "C25803", "unit_usd": 0.002, "price_src": "est. LCSC 100+", "status": "verified", "note": "LTC4417 EN/SHDN pull-ups, JP201 pull-up/down, OVP divider top", "footprint": "R_0603_1608Metric", "refs": ["R115", "R116", "R210", "R211", "R216"], "id": 43, "qty": 5, "ext_usd": 0.01, "url": "https://www.lcsc.com/product-detail/C25803.html", "is_direct_lcsc": true}, {"category": "Resistors", "spec": "2.21 MΩ, 1%, 0603", "mpn": "2.21M 1% 0603", "lcsc": "C259710", "unit_usd": 0.002, "price_src": "est. LCSC 100+", "status": "verified", "note": "LTC4417 UV & OV top divider resistors", "footprint": "R_0603_1608Metric", "refs": ["R107", "R109", "R111", "R113"], "id": 44, "qty": 4, "ext_usd": 0.008, "url": "https://www.lcsc.com/product-detail/C259710.html", "is_direct_lcsc": true}, {"category": "Resistors", "spec": "100 Ω, 1%, 0603", "mpn": "RC0603FR-07100RL", "lcsc": "C22775", "unit_usd": 0.002, "price_src": "est. LCSC 100+", "status": "verified", "note": "Current-limiting resistors for LTC4417 39 V Zener clamps", "footprint": "R_0603_1608Metric", "refs": ["R103", "R104", "R105"], "id": 45, "qty": 3, "ext_usd": 0.006, "url": "https://www.lcsc.com/product-detail/C22775.html", "is_direct_lcsc": true}, {"category": "Resistors", "spec": "4.7 kΩ, 1%, 0.25 W, 1206", "mpn": "4.7k 1% 1206", "lcsc": "", "unit_usd": 0.005, "price_src": "est. LCSC", "status": "search", "note": "Green VCAM output-present LED resistor (0.10 W @ 24 V)", "footprint": "R_1206_3216Metric", "refs": ["R238"], "id": 46, "qty": 1, "ext_usd": 0.005, "url": "https://www.lcsc.com/search?q=4.7k%201%25%201206", "is_direct_lcsc": false}, {"category": "Resistors", "spec": "191 kΩ, 1%, 0603", "mpn": "RC0603FR-07191KL", "lcsc": "C25884", "unit_usd": 0.002, "price_src": "est. LCSC 100+", "status": "verified", "note": "LTC4417 UV bottom resistors (12.57 V cut-off)", "footprint": "R_0603_1608Metric", "refs": ["R108", "R112"], "id": 47, "qty": 2, "ext_usd": 0.004, "url": "https://www.lcsc.com/product-detail/C25884.html", "is_direct_lcsc": true}, {"category": "Resistors", "spec": "47kΩ, 1%, 0603", "mpn": "47k 1% 0603", "lcsc": "", "unit_usd": 0.002, "price_src": "est. LCSC 100+", "status": "search", "note": "1% thick-film 0603 resistor (Yageo / Uni-Royal)", "footprint": "R_0603_1608Metric", "refs": ["R220", "R229"], "id": 48, "qty": 2, "ext_usd": 0.004, "url": "https://www.lcsc.com/search?q=47k%201%25%200603", "is_direct_lcsc": false}, {"category": "Resistors", "spec": "66.5 kΩ, 1%, 0603", "mpn": "RC0603FR-0766K5L", "lcsc": "C25949", "unit_usd": 0.002, "price_src": "est. LCSC 100+", "status": "verified", "note": "LTC4417 OV bottom resistors (34.2 V cut-off)", "footprint": "R_0603_1608Metric", "refs": ["R110", "R114"], "id": 49, "qty": 2, "ext_usd": 0.004, "url": "https://www.lcsc.com/product-detail/C25949.html", "is_direct_lcsc": true}, {"category": "Resistors", "spec": "680 Ω, 1%, 0603", "mpn": "680 1% 0603", "lcsc": "", "unit_usd": 0.002, "price_src": "est. LCSC 100+", "status": "search", "note": "1% thick-film 0603 resistor (Yageo / Uni-Royal)", "footprint": "R_0603_1608Metric", "refs": ["R239", "R240"], "id": 50, "qty": 2, "ext_usd": 0.004, "url": "https://www.lcsc.com/search?q=680%201%25%200603", "is_direct_lcsc": false}, {"category": "Resistors", "spec": "1.43kΩ, 1%, 0603", "mpn": "1.43k 1% 0603", "lcsc": "", "unit_usd": 0.002, "price_src": "est. LCSC 100+", "status": "search", "note": "1% thick-film 0603 resistor (Yageo / Uni-Royal)", "footprint": "R_0603_1608Metric", "refs": ["R225"], "id": 51, "qty": 1, "ext_usd": 0.002, "url": "https://www.lcsc.com/search?q=1.43k%201%25%200603", "is_direct_lcsc": false}, {"category": "Resistors", "spec": "1.5kΩ, 1%, 0603", "mpn": "1.5k 1% 0603", "lcsc": "", "unit_usd": 0.002, "price_src": "est. LCSC 100+", "status": "search", "note": "1% thick-film 0603 resistor (Yageo / Uni-Royal)", "footprint": "R_0603_1608Metric", "refs": ["R215"], "id": 52, "qty": 1, "ext_usd": 0.002, "url": "https://www.lcsc.com/search?q=1.5k%201%25%200603", "is_direct_lcsc": false}, {"category": "Resistors", "spec": "110kΩ, 1%, 0603", "mpn": "110k 1% 0603", "lcsc": "", "unit_usd": 0.002, "price_src": "est. LCSC 100+", "status": "search", "note": "1% thick-film 0603 resistor (Yageo / Uni-Royal)", "footprint": "R_0603_1608Metric", "refs": ["R212"], "id": 53, "qty": 1, "ext_usd": 0.002, "url": "https://www.lcsc.com/search?q=110k%201%25%200603", "is_direct_lcsc": false}, {"category": "Resistors", "spec": "140 kΩ, 1%, 0603", "mpn": "RC0603FR-07140KL", "lcsc": "C22802", "unit_usd": 0.002, "price_src": "est. LCSC 100+", "status": "verified", "note": "LTC4417 HYS resistor (1.0 V UV/OV hysteresis)", "footprint": "R_0603_1608Metric", "refs": ["R106"], "id": 54, "qty": 1, "ext_usd": 0.002, "url": "https://www.lcsc.com/product-detail/C22802.html", "is_direct_lcsc": true}, {"category": "Resistors", "spec": "15kΩ, 1%, 0603", "mpn": "15k 1% 0603", "lcsc": "", "unit_usd": 0.002, "price_src": "est. LCSC 100+", "status": "search", "note": "1% thick-film 0603 resistor (Yageo / Uni-Royal)", "footprint": "R_0603_1608Metric", "refs": ["R207"], "id": 55, "qty": 1, "ext_usd": 0.002, "url": "https://www.lcsc.com/search?q=15k%201%25%200603", "is_direct_lcsc": false}, {"category": "Resistors", "spec": "169kΩ, 1%, 0603", "mpn": "169k 1% 0603", "lcsc": "", "unit_usd": 0.002, "price_src": "est. LCSC 100+", "status": "search", "note": "1% thick-film 0603 resistor (Yageo / Uni-Royal)", "footprint": "R_0603_1608Metric", "refs": ["R302"], "id": 56, "qty": 1, "ext_usd": 0.002, "url": "https://www.lcsc.com/search?q=169k%201%25%200603", "is_direct_lcsc": false}, {"category": "Resistors", "spec": "17.8kΩ, 1%, 0603", "mpn": "17.8k 1% 0603", "lcsc": "", "unit_usd": 0.002, "price_src": "est. LCSC 100+", "status": "search", "note": "1% thick-film 0603 resistor (Yageo / Uni-Royal)", "footprint": "R_0603_1608Metric", "refs": ["R217"], "id": 57, "qty": 1, "ext_usd": 0.002, "url": "https://www.lcsc.com/search?q=17.8k%201%25%200603", "is_direct_lcsc": false}, {"category": "Resistors", "spec": "174kΩ, 1%, 0603", "mpn": "174k 1% 0603", "lcsc": "", "unit_usd": 0.002, "price_src": "est. LCSC 100+", "status": "search", "note": "1% thick-film 0603 resistor (Yageo / Uni-Royal)", "footprint": "R_0603_1608Metric", "refs": ["R203"], "id": 58, "qty": 1, "ext_usd": 0.002, "url": "https://www.lcsc.com/search?q=174k%201%25%200603", "is_direct_lcsc": false}, {"category": "Resistors", "spec": "21.5kΩ, 1%, 0603", "mpn": "21.5k 1% 0603", "lcsc": "", "unit_usd": 0.002, "price_src": "est. LCSC 100+", "status": "search", "note": "1% thick-film 0603 resistor (Yageo / Uni-Royal)", "footprint": "R_0603_1608Metric", "refs": ["R218"], "id": 59, "qty": 1, "ext_usd": 0.002, "url": "https://www.lcsc.com/search?q=21.5k%201%25%200603", "is_direct_lcsc": false}, {"category": "Resistors", "spec": "243kΩ, 1%, 0603", "mpn": "243k 1% 0603", "lcsc": "", "unit_usd": 0.002, "price_src": "est. LCSC 100+", "status": "search", "note": "1% thick-film 0603 resistor (Yageo / Uni-Royal)", "footprint": "R_0603_1608Metric", "refs": ["R301"], "id": 60, "qty": 1, "ext_usd": 0.002, "url": "https://www.lcsc.com/search?q=243k%201%25%200603", "is_direct_lcsc": false}, {"category": "Resistors", "spec": "365kΩ, 1%, 0603", "mpn": "365k 1% 0603", "lcsc": "", "unit_usd": 0.002, "price_src": "est. LCSC 100+", "status": "search", "note": "1% thick-film 0603 resistor (Yageo / Uni-Royal)", "footprint": "R_0603_1608Metric", "refs": ["R205"], "id": 61, "qty": 1, "ext_usd": 0.002, "url": "https://www.lcsc.com/search?q=365k%201%25%200603", "is_direct_lcsc": false}, {"category": "Resistors", "spec": "39.2kΩ, 1%, 0603", "mpn": "39.2k 1% 0603", "lcsc": "", "unit_usd": 0.002, "price_src": "est. LCSC 100+", "status": "search", "note": "1% thick-film 0603 resistor (Yageo / Uni-Royal)", "footprint": "R_0603_1608Metric", "refs": ["R304"], "id": 62, "qty": 1, "ext_usd": 0.002, "url": "https://www.lcsc.com/search?q=39.2k%201%25%200603", "is_direct_lcsc": false}, {"category": "Resistors", "spec": "499kΩ, 1%, 0603", "mpn": "499k 1% 0603", "lcsc": "", "unit_usd": 0.002, "price_src": "est. LCSC 100+", "status": "search", "note": "1% thick-film 0603 resistor (Yageo / Uni-Royal)", "footprint": "R_0603_1608Metric", "refs": ["R204"], "id": 63, "qty": 1, "ext_usd": 0.002, "url": "https://www.lcsc.com/search?q=499k%201%25%200603", "is_direct_lcsc": false}, {"category": "Resistors", "spec": "56.2kΩ, 1%, 0603", "mpn": "56.2k 1% 0603", "lcsc": "", "unit_usd": 0.002, "price_src": "est. LCSC 100+", "status": "search", "note": "1% thick-film 0603 resistor (Yageo / Uni-Royal)", "footprint": "R_0603_1608Metric", "refs": ["R206"], "id": 64, "qty": 1, "ext_usd": 0.002, "url": "https://www.lcsc.com/search?q=56.2k%201%25%200603", "is_direct_lcsc": false}, {"category": "Resistors", "spec": "9.09kΩ, 1%, 0603", "mpn": "9.09k 1% 0603", "lcsc": "", "unit_usd": 0.002, "price_src": "est. LCSC 100+", "status": "search", "note": "1% thick-film 0603 resistor (Yageo / Uni-Royal)", "footprint": "R_0603_1608Metric", "refs": ["R214"], "id": 65, "qty": 1, "ext_usd": 0.002, "url": "https://www.lcsc.com/search?q=9.09k%201%25%200603", "is_direct_lcsc": false}, {"category": "Connectors & Hardware", "spec": "Silicone Thermal Gap Pad (30×55×1.5–2.0 mm)", "mpn": "Laird Tflex HD300 / Bergquist GP3000S30", "lcsc": "", "unit_usd": 3.5, "price_src": "est. mechanical", "status": "mechanical", "note": "MANDATORY off-board thermal & electrical insulation pad (3–6 W/m·K, ≥4 kV/mm) over B.Cu ENIG thermal zone & magnet", "footprint": "Off-board (B.Cu)", "refs": ["TPAD1"], "id": 66, "qty": 1, "ext_usd": 3.5, "url": "https://www.lcsc.com/search?q=Laird%20Tflex%20HD300%20/%20Bergquist%20GP3000S30", "is_direct_lcsc": false}, {"category": "Connectors & Hardware", "spec": "M3 SMT Threaded Standoff / Pad-Via", "mpn": "Keystone 24861 (or PEM SMTSO-M3)", "lcsc": "", "unit_usd": 0.35, "price_src": "est. hardware", "status": "mechanical", "note": "High-current M3 bolted brass ring-terminal port (not typically stocked on LCSC — source DigiKey/Mouser/McMaster)", "footprint": "MountingHole_3.2mm_M3_Pad_Via", "refs": ["J101", "J102", "J103", "J104", "J105", "J106"], "id": 67, "qty": 6, "ext_usd": 2.0999999999999996, "url": "https://www.lcsc.com/search?q=Keystone%2024861%20%28or%20PEM%20SMTSO-M3%29", "is_direct_lcsc": false}, {"category": "Connectors & Hardware", "spec": "2-Pad Solder Bridge (JP201)", "mpn": "PCB Feature (No Part)", "lcsc": "", "unit_usd": 0.0, "price_src": "PCB pad", "status": "mechanical", "note": "OPEN = 12 V (fail-safe default), SHORTED = 24 V", "footprint": "SolderJumper-2_P1.3mm_Open_Pad1.0x1.5mm", "refs": ["JP201"], "id": 68, "qty": 1, "ext_usd": 0.0, "url": "https://www.lcsc.com/search?q=", "is_direct_lcsc": false}];
+const CAT_TOTALS = {"ICs": 24.12, "Transistors & MOSFETs": 17.84, "Protection, Diodes & LEDs": 1.07, "Magnetics & Sensor": 29.12, "Capacitors": 5.46, "Resistors": 0.26, "Connectors & Hardware": 5.6};
+const GRAND_TOTAL = 83.4680;
+const LCSC_TOTAL = 77.8680;
+const MECH_TOTAL = 5.6000;
+const ALT_COILCRAFT_SAVINGS = 24.5700;
+
+let activeCat = "All";
+let mult = 1;
+const checked = new Set(JSON.parse(localStorage.getItem("cpa_bom_checked") || "[]"));
+
+function badge(status) {
+  if (status === "verified") return '<span class="badge b-verified">Verified C#</span>';
+  if (status === "alert") return '<span class="badge b-alert">Markup Alert</span>';
+  if (status === "review") return '<span class="badge b-review">Verify C#</span>';
+  if (status === "mechanical") return '<span class="badge b-mech">Off-LCSC / HW</span>';
+  return '<span class="badge b-search">Generic Search</span>';
+}
+
+function initPills() {
+  const cats = ["All", ...Object.keys(CAT_TOTALS)];
+  const el = document.getElementById("catPills");
+  el.innerHTML = cats.map(c =>
+    `<button class="pill ${c === activeCat ? "active" : ""}" onclick="setCat('${c.replace(/'/g, "\'")}')">${c}</button>`
+  ).join("");
+}
+
+function setCat(c) {
+  activeCat = c;
+  initPills();
+  render();
+}
+
+function setMult(m) {
+  mult = m;
+  document.querySelectorAll("[data-mult]").forEach(b => b.classList.toggle("active", Number(b.dataset.mult) === m));
+  document.getElementById("kpiBoardLabel").textContent = m === 1 ? "1× Board" : `${m}× Boards`;
+  document.getElementById("kpiTotal").textContent = "$" + (GRAND_TOTAL * m).toFixed(2);
+  document.getElementById("kpiLcsc").textContent = "$" + (LCSC_TOTAL * m).toFixed(2);
+  document.getElementById("kpiMech").textContent = "$" + (MECH_TOTAL * m).toFixed(2);
+  document.getElementById("kpiAlt").textContent = "$" + ((GRAND_TOTAL - ALT_COILCRAFT_SAVINGS) * m).toFixed(2);
+  render();
+}
+
+function toggleRow(id, val) {
+  if (val) checked.add(id); else checked.delete(id);
+  localStorage.setItem("cpa_bom_checked", JSON.stringify([...checked]));
+  render();
+}
+
+function toggleAllVisible(val) {
+  const rows = filteredRows();
+  rows.forEach(r => val ? checked.add(r.id) : checked.delete(r.id));
+  localStorage.setItem("cpa_bom_checked", JSON.stringify([...checked]));
+  render();
+}
+
+function filteredRows() {
+  const q = document.getElementById("searchInput").value.trim().toLowerCase();
+  return BOM.filter(r => {
+    if (activeCat !== "All" && r.category !== activeCat) return false;
+    if (!q) return true;
+    const hay = [r.category, r.spec, r.mpn, r.lcsc, r.footprint, r.note, r.refs.join(" ")].join(" ").toLowerCase();
+    return hay.includes(q);
+  });
+}
+
+function render() {
+  const rows = filteredRows();
+  const body = document.getElementById("bomBody");
+  let qtySum = 0, costSum = 0;
+
+  body.innerHTML = rows.map(r => {
+    const q = r.qty * mult;
+    const ext = r.unit_usd * q;
+    qtySum += q;
+    costSum += ext;
+    const isChk = checked.has(r.id);
+    const linkHtml = r.mpn === "PCB Feature (No Part)"
+      ? '<span class="mono" style="color:var(--muted)">—</span>'
+      : r.status === "mechanical"
+        ? '<span class="mono" style="color:var(--muted)">External</span>'
+        : `<a class="lcsc-link" href="${r.url}" target="_blank" rel="noopener noreferrer">${r.is_direct_lcsc ? r.lcsc : "Search LCSC ↗"}</a>`;
+    const unitStr = r.unit_usd < 0.01 ? r.unit_usd.toFixed(4) : r.unit_usd < 0.1 ? r.unit_usd.toFixed(3) : r.unit_usd.toFixed(2);
+    return `
+      <tr class="${isChk ? "checked" : ""} ${r.status === "alert" ? "row-alert" : ""}">
+        <td><input type="checkbox" ${isChk ? "checked" : ""} onchange="toggleRow(${r.id}, this.checked)"></td>
+        <td class="mono">${r.id}</td>
+        <td style="white-space:nowrap; font-size:0.8rem;">${r.category}</td>
+        <td>
+          <div class="spec">${r.spec}</div>
+          <div class="note">${r.note}</div>
+        </td>
+        <td class="refs">${r.refs.join(", ")}</td>
+        <td class="num mono">${q}</td>
+        <td class="mono" style="font-size:0.77rem;">${r.footprint}</td>
+        <td class="mono" style="font-size:0.79rem;">${r.mpn}</td>
+        <td>${linkHtml}</td>
+        <td>${badge(r.status)}</td>
+        <td class="num mono">$${unitStr}</td>
+        <td class="num mono"><strong>$${ext.toFixed(2)}</strong></td>
+      </tr>`;
+  }).join("");
+
+  document.getElementById("footCount").textContent = rows.length;
+  document.getElementById("footQty").textContent = qtySum;
+  document.getElementById("footTotal").textContent = "$" + costSum.toFixed(2);
+  document.getElementById("kpiChecked").textContent = `${checked.size} / ${BOM.length}`;
+}
+
+function renderCatBreakdown() {
+  const el = document.getElementById("catBreakdown");
+  const sorted = Object.entries(CAT_TOTALS).sort((a, b) => b[1] - a[1]);
+  el.innerHTML = sorted.map(([cat, val]) => {
+    const pct = (val / GRAND_TOTAL) * 100;
+    return `
+      <div class="cat-bar">
+        <div class="cat-bar-top">
+          <span>${cat}</span>
+          <span class="mono"><strong>$${val.toFixed(2)}</strong> (${pct.toFixed(1)}%)</span>
+        </div>
+        <div class="bar-track"><div class="bar-fill" style="width:${Math.max(pct, 0.8)}%"></div></div>
+      </div>`;
+  }).join("");
+}
+
+function exportCSV() {
+  const headers = ["#", "Category", "Part/Value", "Refs", "Qty", "Footprint", "MPN", "LCSC", "LCSC URL", "Unit USD", "Extended USD", "Status", "Note"];
+  const lines = [headers.join(",")];
+  filteredRows().forEach(r => {
+    const q = r.qty * mult;
+    const ext = (r.unit_usd * q).toFixed(4);
+    const cols = [
+      r.id, r.category, r.spec, r.refs.join(" "), q, r.footprint, r.mpn, r.lcsc,
+      r.mpn === "PCB Feature (No Part)" || r.status === "mechanical" ? "" : r.url,
+      r.unit_usd.toFixed(4), ext, r.status, r.note
+    ].map(v => `"${String(v).replace(/"/g, '""')}"`);
+    lines.push(cols.join(","));
+  });
+  const blob = new Blob([lines.join("\n")], {type: "text/csv;charset=utf-8;"});
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `CameraPowerAdapter_BOM_${mult}x.csv`;
+  a.click();
+}
+
+function toggleTheme() {
+  const dark = document.documentElement.getAttribute("data-theme") === "dark";
+  document.documentElement.setAttribute("data-theme", dark ? "light" : "dark");
+  document.getElementById("themeBtn").textContent = dark ? "Dark Mode" : "Light Mode";
+}
+
+initPills();
+render();
+renderCatBreakdown();
+</script>
+</body>
+</html>

@@ -4854,7 +4854,7 @@
 				)
 			)
 		)
-		(property "Footprint" "MountingHole:MountingHole_3.2mm_M3_Pad_Via"
+		(property "Footprint" "footprints:SMT_SolderPost_D6mm"
 			(at 337.82 200.66 0)
 			(hide yes)
 			(show_name no)
@@ -5027,7 +5027,7 @@
 				)
 			)
 		)
-		(property "Footprint" "MountingHole:MountingHole_3.2mm_M3_Pad_Via"
+		(property "Footprint" "footprints:SMT_SolderPost_D6mm"
 			(at 337.82 184.15 0)
 			(hide yes)
 			(show_name no)
